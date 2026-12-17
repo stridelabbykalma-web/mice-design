@@ -246,6 +246,17 @@ describe('medir la sala con las gafas', () => {
     expect(r.items.filter((i) => i.type === 'puerta')).toHaveLength(1);
   });
 
+  it('las salas de Meta de otro sitio (el recorrido no pasa por ninguna) no se usan', async () => {
+    const { importScan } = await import('../lib/scanImport');
+    const qy = (deg: number) => [0, Math.sin((deg * Math.PI) / 360), 0, Math.cos((deg * Math.PI) / 360)];
+    const up = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+    const wallA = (x: number, z: number, deg: number, w: number) => ({ label: 'WALL_FACE', room: 0, pos: [x, 1.25, z], rot: qy(deg), rect: [-w / 2, -1.25, w, 2.5] });
+    // Cocina de casa guardada en las gafas, a 30 m de donde se camina
+    const scene = [wallA(30, 2, 180, 6), wallA(30, -2, 0, 6), wallA(33, 0, 270, 4), wallA(27, 0, 90, 4), { label: 'FLOOR', room: 0, pos: [30, 0, 0], rot: up, rect: [-3, -2, 6, 4] }];
+    const walk = { cell: 0.1, free: [], wall: [], obj: [], path: [0, 0, 50, 0, 100, 0] };
+    expect(() => importScan({ format: 'mice-roomplan', version: 2, walls: [], walk, scene })).toThrow(/paredes suficientes/);
+  });
+
   it('fotos del escaneo: posición en la sala y pared a la que miran', async () => {
     const { placePhotos } = await import('../lib/scanImport');
     const { rectOutline } = await import('../lib/outline');

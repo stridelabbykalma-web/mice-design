@@ -378,7 +378,7 @@ public class MiceScan : MonoBehaviour
     // alguna bloquea la app, la última línea recibida dice cuál ha sido.
     IEnumerator Start()
     {
-        Note("MiceScan v12 · Unity " + Application.unityVersion + " · " + SystemInfo.deviceModel + " · " + SystemInfo.graphicsDeviceType);
+        Note("MiceScan v13 · Unity " + Application.unityVersion + " · " + SystemInfo.deviceModel + " · " + SystemInfo.graphicsDeviceType);
         try
         {
             var rig = FindFirstObjectByType<OVRCameraRig>();
@@ -576,9 +576,9 @@ public class MiceScan : MonoBehaviour
         int walls = 0;
         foreach (var kv in wall) if (kv.Value >= MinFrames) walls++;
         string s = (roomName.Length > 0 ? "Sala: " + roomName : "Sala sin nombre (A o X: ponerle nombre)") + "\n"
-                 + (sceneWalls > 0
-                     ? "Paredes de esta habitación: " + (roomWalls > 0 ? roomWalls : sceneWalls) + " · con foto: " + roomPhotographed + " (verde)\n" + "Párate 2 segundos mirando cada pared azul hasta que se ponga verde\n"
-                     : "Las gafas no tienen la sala: pulsa el botón lateral para escanearla\n")
+                 + (roomWalls > 0
+                     ? "Paredes de esta habitación: " + roomWalls + " · con foto: " + roomPhotographed + " (verde)\n" + "Párate 2 segundos mirando cada pared azul hasta que se ponga verde\n"
+                     : "Las gafas no tienen escaneada la habitación en la que estás:\npulsa el botón lateral (agarre) para escanearla\n")
                  + "Fotos: " + photos.Count + (cam == null && !PcaPlaying() ? " (sin cámara)" : "") + "\n"
                  + "Gatillo: terminar y subir · B/Y: empezar de nuevo · A/X: nombre · Lateral: escaneo de Meta";
         return status.Length > 0 ? s + "\n" + status : s;
@@ -788,26 +788,17 @@ public class MiceScan : MonoBehaviour
     /// si no, la del suelo que queda bajo la cabeza.
     Transform CurrentRoom()
     {
-        try
-        {
-            foreach (var mb in Resources.FindObjectsOfTypeAll<MonoBehaviour>())
-            {
-                if (mb == null || mb.GetType().Name != "MRUK" || !mb.gameObject.scene.IsValid()) continue;
-                var m = mb.GetType().GetMethod("GetCurrentRoom", All, null, System.Type.EmptyTypes, null);
-                var room = m != null ? m.Invoke(mb, null) as Component : null;
-                if (room != null) return room.transform;
-                break;
-            }
-        }
-        catch (System.Exception) { }
+        // Solo cuenta una habitación si la cabeza está de verdad sobre su suelo: en otro sitio
+        // (otra casa, otro edificio) las gafas pueden cargar una sala guardada que no es esta.
         if (head == null) return null;
         foreach (var a in SceneAnchors())
         {
             object lab = Member(a, "Label");
             object pr = Member(a, "PlaneRect");
             if (lab == null || !lab.ToString().Contains("FLOOR") || !(pr is Rect)) continue;
+            Rect r = (Rect)pr;
             Vector3 local = a.transform.InverseTransformPoint(head.position);
-            if (((Rect)pr).Contains(new Vector2(local.x, local.y))) return a.transform.parent;
+            if (local.x >= r.xMin - 0.3f && local.x <= r.xMax + 0.3f && local.y >= r.yMin - 0.3f && local.y <= r.yMax + 0.3f) return a.transform.parent;
         }
         return null;
     }
@@ -830,7 +821,7 @@ public class MiceScan : MonoBehaviour
                 object lab = Member(a, "Label");
                 string l = lab != null ? lab.ToString() : "";
                 if (!(l.Contains("WALL_FACE") || l.Contains("FLOOR") || l.Contains("CEILING") || l.Contains("DOOR") || l.Contains("WINDOW"))) continue;
-                if (room != null && a.transform.parent != room) continue;
+                if (room == null || a.transform.parent != room) continue;
                 object pr = Member(a, "PlaneRect");
                 if (!(pr is Rect)) continue;
                 alive.Add(a);

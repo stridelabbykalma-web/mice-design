@@ -169,7 +169,10 @@ function importScanAll(json: unknown, fallbackHeight: number): ScanResult {
       room !== undefined && f.scene.every((a) => typeof a.room === 'number')
         ? [...sceneToPlanes(f.scene, room), ...near.filter((p) => p.label === 'door' || p.label === 'window')]
         : near;
-    if (planes.filter((p) => p.label === 'wall').length >= 3) {
+    // Si el recorrido no pasa por ninguna sala de Meta, las salas que traen las gafas son de otro
+    // sitio (otra casa, otro edificio): no se usan y manda el escaneo caminando
+    const elsewhere = path.length > 0 && most === 0 && all.some((p) => p.label === 'floor');
+    if (!elsewhere && planes.filter((p) => p.label === 'wall').length >= 3) {
       const r = parseRoomPlan(planesToRoomPlan(planes));
       const metaBoxes = planeObstacles(planes);
       const fixed = placeObstacles(r.frame, metaBoxes).map((it, i) => {
