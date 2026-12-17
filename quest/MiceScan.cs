@@ -378,7 +378,7 @@ public class MiceScan : MonoBehaviour
     // alguna bloquea la app, la última línea recibida dice cuál ha sido.
     IEnumerator Start()
     {
-        Note("MiceScan v11 · Unity " + Application.unityVersion + " · " + SystemInfo.deviceModel + " · " + SystemInfo.graphicsDeviceType);
+        Note("MiceScan v12 · Unity " + Application.unityVersion + " · " + SystemInfo.deviceModel + " · " + SystemInfo.graphicsDeviceType);
         try
         {
             var rig = FindFirstObjectByType<OVRCameraRig>();
@@ -577,7 +577,7 @@ public class MiceScan : MonoBehaviour
         foreach (var kv in wall) if (kv.Value >= MinFrames) walls++;
         string s = (roomName.Length > 0 ? "Sala: " + roomName : "Sala sin nombre (A o X: ponerle nombre)") + "\n"
                  + (sceneWalls > 0
-                     ? "Paredes reconocidas: " + sceneWalls + " (azul) · con foto: " + photographed.Count + " (verde)\n" + "Párate 2 segundos mirando cada pared azul hasta que se ponga verde\n"
+                     ? "Paredes de esta habitación: " + (roomWalls > 0 ? roomWalls : sceneWalls) + " · con foto: " + roomPhotographed + " (verde)\n" + "Párate 2 segundos mirando cada pared azul hasta que se ponga verde\n"
                      : "Las gafas no tienen la sala: pulsa el botón lateral para escanearla\n")
                  + "Fotos: " + photos.Count + (cam == null && !PcaPlaying() ? " (sin cámara)" : "") + "\n"
                  + "Gatillo: terminar y subir · B/Y: empezar de nuevo · A/X: nombre · Lateral: escaneo de Meta";
@@ -784,21 +784,57 @@ public class MiceScan : MonoBehaviour
         return done ? new Color(0.15f, 0.85f, 0.35f, 0.28f) : new Color(0.2f, 0.5f, 1f, 0.22f);
     }
 
+    /// Habitación en la que se está (las gafas guardan también las contiguas): la que da MRUK o,
+    /// si no, la del suelo que queda bajo la cabeza.
+    Transform CurrentRoom()
+    {
+        try
+        {
+            foreach (var mb in Resources.FindObjectsOfTypeAll<MonoBehaviour>())
+            {
+                if (mb == null || mb.GetType().Name != "MRUK" || !mb.gameObject.scene.IsValid()) continue;
+                var m = mb.GetType().GetMethod("GetCurrentRoom", All, null, System.Type.EmptyTypes, null);
+                var room = m != null ? m.Invoke(mb, null) as Component : null;
+                if (room != null) return room.transform;
+                break;
+            }
+        }
+        catch (System.Exception) { }
+        if (head == null) return null;
+        foreach (var a in SceneAnchors())
+        {
+            object lab = Member(a, "Label");
+            object pr = Member(a, "PlaneRect");
+            if (lab == null || !lab.ToString().Contains("FLOOR") || !(pr is Rect)) continue;
+            Vector3 local = a.transform.InverseTransformPoint(head.position);
+            if (((Rect)pr).Contains(new Vector2(local.x, local.y))) return a.transform.parent;
+        }
+        return null;
+    }
+    Transform paintedRoom;
+    int roomWalls, roomPhotographed;
+
     void PaintSurfaces()
     {
         try
         {
+            // Solo la habitación en la que se está: las de al lado se verían a través de las paredes
+            Transform room = CurrentRoom();
+            if (room != paintedRoom) { paintedRoom = room; if (room != null) Note("habitación actual: " + room.name); }
             if (surfShader == null) surfShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
             if (surfShader == null) return;
             var alive = new HashSet<MonoBehaviour>();
+            int rw = 0, rp = 0;
             foreach (var a in SceneAnchors())
             {
                 object lab = Member(a, "Label");
                 string l = lab != null ? lab.ToString() : "";
                 if (!(l.Contains("WALL_FACE") || l.Contains("FLOOR") || l.Contains("CEILING") || l.Contains("DOOR") || l.Contains("WINDOW"))) continue;
+                if (room != null && a.transform.parent != room) continue;
                 object pr = Member(a, "PlaneRect");
                 if (!(pr is Rect)) continue;
                 alive.Add(a);
+                if (l.Contains("WALL_FACE")) { rw++; if (photographed.Contains(a)) rp++; }
                 Renderer rend;
                 if (!surfaces.TryGetValue(a, out rend) || rend == null)
                 {
@@ -820,7 +856,9 @@ public class MiceScan : MonoBehaviour
                 }
                 rend.material.color = SurfaceColor(l, photographed.Contains(a));
             }
-            // Lo que ya no existe (la sala se ha vuelto a escanear) se quita
+            roomWalls = rw;
+            roomPhotographed = rp;
+            // Lo que ya no existe (la sala se ha vuelto a escanear) o es de otra habitación se quita
             var gone = new List<MonoBehaviour>();
             foreach (var kv in surfaces) if (kv.Key == null || !alive.Contains(kv.Key)) gone.Add(kv.Key);
             foreach (var g in gone) { Renderer rr; if (surfaces.TryGetValue(g, out rr) && rr != null) Destroy(rr.gameObject); surfaces.Remove(g); }
@@ -852,6 +890,7 @@ public class MiceScan : MonoBehaviour
         }
         if (best != null && photographed.Add(best))
         {
+            roomPhotographed++;
             Renderer rend;
             if (surfaces.TryGetValue(best, out rend) && rend != null) rend.material.color = SurfaceColor("WALL_FACE", true);
         }
