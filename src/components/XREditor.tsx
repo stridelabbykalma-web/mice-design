@@ -18,7 +18,7 @@ import { useXR } from '../lib/xr';
 import { itemAt, panelHit, PANEL_BANDS, PANEL_COLS, PANEL_ROWS, XR_ACTIONS, xrTabs, type PanelHit } from '../lib/xrEdit';
 import { logEvent } from '../lib/usageLog';
 
-const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const floorAt = () => new THREE.Plane(new THREE.Vector3(0, 1, 0), -useXR.getState().floorY);
 const HINT = 'A o X: panel de muebles (arrástralos a la sala)\nGatillo mantenido sobre un mueble: moverlo';
 const PW = 1200;
 const PH = 900;
@@ -216,7 +216,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
   };
   /** Punto del suelo al que apunta el mando i, en coordenadas de la sala. */
   const floorPoint = (i: number) => {
-    const p = controllerRay(i).intersectPlane(floor, new THREE.Vector3());
+    const p = controllerRay(i).intersectPlane(floorAt(), new THREE.Vector3());
     if (!p || !root.current) return null;
     root.current.updateMatrixWorld(true);
     return root.current.worldToLocal(p.clone());
@@ -324,7 +324,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
           return;
         }
         // Sacar un mueble del panel: nace bajo el panel y sigue al rayo en cuanto sale de él
-        const w = panel.mesh.position.clone().setY(0);
+        const w = panel.mesh.position.clone().setY(useXR.getState().floorY);
         root.current!.updateMatrixWorld(true);
         const at = root.current!.worldToLocal(w);
         const id = s.addItem({ type: hit.type, x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, rot: 0 });

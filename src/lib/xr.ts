@@ -22,9 +22,14 @@ interface XrState {
   message: string;
   /** Editando el montaje desde las gafas (paleta abierta o moviendo un mueble). */
   editing: boolean;
+  /**
+   * Altura del suelo real en la sesión (m). Las gafas a veces dan el «suelo» de la sesión unos
+   * centímetros por encima o por debajo del real; se corrige con el suelo de su escaneo de la sala.
+   */
+  floorY: number;
 }
 
-export const useXR = create<XrState>(() => ({ supportsAR: false, supportsVR: false, mode: null, task: 'ver', step: 0, message: '', editing: false }));
+export const useXR = create<XrState>(() => ({ supportsAR: false, supportsVR: false, mode: null, task: 'ver', step: 0, message: '', editing: false, floorY: 0 }));
 
 /** Comprueba qué modos admite este navegador (solo navegadores con WebXR, como el de Quest). */
 export async function detectXR() {
@@ -86,3 +91,4 @@ export function saveAnchor(projectId: string, uuid: string | null) {
     /* sin almacenamiento: se alineará cada vez */
   }
 }
+

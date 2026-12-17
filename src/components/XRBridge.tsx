@@ -21,7 +21,8 @@ import { DEPTH_INIT, makeDepthReader } from '../lib/xrDepth';
 import { logEvent } from '../lib/usageLog';
 import { sceneApi } from './sceneApi';
 
-const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+/** Suelo real: y = floorY (corregido con el escaneo de las gafas). */
+const floorAt = () => new THREE.Plane(new THREE.Vector3(0, 1, 0), -useXR.getState().floorY);
 
 /** Panel de texto que flota delante de la vista. */
 function makePanel() {
@@ -121,6 +122,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
   const fitted = useRef(false);
   const unbounded = useRef<{ base: XRReferenceSpace; floor: XRReferenceSpace; done: boolean } | null>(null);
   const diagDone = useRef(false);
+  const lastFloor = useRef(0);
   const btnA = useRef(false);
   const btnB = useRef(false);
   /** Las gafas tienen guardadas más salas además de esta. */
@@ -172,7 +174,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       if (st.project?.measureRequest) st.patchProject({ measureRequest: undefined });
       // El modelo se creó en las coordenadas de la medición: se coloca justo encima.
       root.current?.rotation.set(0, -r.frame.theta, 0);
-      root.current?.position.set(r.frame.x, 0, r.frame.z);
+      root.current?.position.set(r.frame.x, useXR.getState().floorY, r.frame.z);
       pendingAnchor.current = true;
       guide.set([]);
       points.current = [];
@@ -241,7 +243,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       c.updateMatrixWorld(true);
       const origin = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
       const dir = new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld);
-      return new THREE.Ray(origin, dir).intersectPlane(floor, new THREE.Vector3());
+      return new THREE.Ray(origin, dir).intersectPlane(floorAt(), new THREE.Vector3());
     };
     const onSelect = (c: THREE.Object3D) => () => {
       active.current = c;
@@ -300,7 +302,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       const [A, B] = points.current;
       const t = alignFromCorners(a, b, { x: A.x, z: A.z }, { x: B.x, z: B.z });
       g.rotation.set(0, t.rot, 0);
-      g.position.set(t.x, 0, t.z);
+      g.position.set(t.x, useXR.getState().floorY, t.z);
       pendingAnchor.current = true;
       const cm = Math.round(t.mismatch * 100);
       useXR.setState({
@@ -417,7 +419,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
         unbounded.current = null;
         guide.set([]);
         if (root.current) root.current.visible = true;
-        useXR.setState({ mode: null, task: 'ver', step: 0, message: '' });
+        useXR.setState({ mode: null, task: 'ver', step: 0, message: '', floorY: 0 });
       });
     };
     return () => {
@@ -502,6 +504,18 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       }
       btnB.current = pressedB;
     }
+    if (frame && ref && mode === 'ar' && now - lastFloor.current > 1000) {
+      // Suelo real: el del escaneo de la sala de las gafas más cercano (el «suelo» de la sesión
+      // puede estar unos centímetros desplazado, y entonces los muebles se hunden o flotan)
+      lastFloor.current = now;
+      const hp = frame.getViewerPose(ref)?.transform.position;
+      const floors = readPlanes(frame, ref).filter((x) => x.label === 'floor' && x.points.length >= 3);
+      if (hp && floors.length) {
+        const mid = (f: ScanPlane) => ({ x: f.points.reduce((s, q) => s + q.x, 0) / f.points.length, y: f.points.reduce((s, q) => s + q.y, 0) / f.points.length, z: f.points.reduce((s, q) => s + q.z, 0) / f.points.length });
+        const best = floors.map(mid).sort((a, b) => Math.hypot(a.x - hp.x, a.z - hp.z) - Math.hypot(b.x - hp.x, b.z - hp.z))[0];
+        if (Math.abs(best.y) < 1.2 && Math.abs(best.y - st.floorY) > 0.01) useXR.setState({ floorY: best.y });
+      }
+    }
     if (frame && ref && g && mode === 'ar') {
       // Anclaje guardado: el montaje sigue su posición (las gafas la corrigen con el tiempo)
       if (anchor.current) {
@@ -512,6 +526,8 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
           if (!mtx.elements.some((v) => !Number.isFinite(v))) mtx.decompose(g.position, g.quaternion, g.scale);
         }
       }
+      // El montaje, siempre apoyado en el suelo real
+      if (st.task === 'ver') g.position.y = useXR.getState().floorY;
       if (st.task === 'medir' && st.step === 5) depth.track(frame, ref);
       // Escaneo caminando: muestras de profundidad varias veces por segundo
       if (st.task === 'medir' && st.step === 5 && now - lastDepth.current > 120) {
@@ -631,7 +647,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
             if (fit && fit.error < 0.25 && !fit.ambiguous) {
               fitted.current = true;
               g.rotation.set(0, fit.rot, 0);
-              g.position.set(fit.x, 0, fit.z);
+              g.position.set(fit.x, useXR.getState().floorY, fit.z);
               pendingAnchor.current = true;
               useXR.setState({
                 step: 2,
@@ -651,7 +667,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
         pendingAnchor.current = false;
         g.updateMatrixWorld(true);
         const q = new THREE.Quaternion().setFromEuler(g.rotation);
-        const pose = new XRRigidTransform({ x: g.position.x, y: 0, z: g.position.z }, { x: q.x, y: q.y, z: q.z, w: q.w });
+        const pose = new XRRigidTransform({ x: g.position.x, y: g.position.y, z: g.position.z }, { x: q.x, y: q.y, z: q.z, w: q.w });
         const pid = useStore.getState().project?.id;
         const sess = gl.xr.getSession() as AnySession | null;
         frame
@@ -671,9 +687,9 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
     c.updateMatrixWorld(true);
     const origin = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld);
     const dir = new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld);
-    const p = new THREE.Ray(origin, dir).intersectPlane(floor, new THREE.Vector3());
+    const p = new THREE.Ray(origin, dir).intersectPlane(floorAt(), new THREE.Vector3());
     reticle.visible = !!p && !st.editing && (mode === 'vr' || st.step !== 2);
-    if (p) reticle.position.copy(p).setY(0.005);
+    if (p) reticle.position.copy(p).setY(useXR.getState().floorY + 0.005);
     // El panel sigue la mirada a 1,2 m, algo por debajo de los ojos
     if (panel.mesh.visible) {
       const head = new THREE.Vector3();
