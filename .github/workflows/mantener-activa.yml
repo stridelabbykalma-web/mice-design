@@ -1,0 +1,23 @@
+# Mantiene activa la base de datos (Supabase, plan gratuito): el proyecto se pausa solo tras
+# una semana sin uso y entonces la app da «failed to fetch». Cada dos días hace una consulta
+# pequeña con la clave pública de la app (la misma que va en la web).
+name: Mantener activa la base de datos
+
+on:
+  schedule:
+    - cron: '23 7 */2 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta a la base de datos
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "https://czpzvcrwejkgtwsvgxpr.supabase.co/rest/v1/rpc/scan_photos_list" \
+            -H "apikey: sb_publishable_r50ep5iXZrEVUyLnc1ckXQ_67LcGFio" \
+            -H "Content-Type: application/json" \
+            -d '{"p_code":"000000"}')
+          echo "Respuesta: $code"
+          test "$code" = "200"
