@@ -9,7 +9,8 @@
 // Uso en Unity: escena con los bloques «Camera Rig», «Passthrough» y «Occlusion»; crear un
 // objeto vacío y añadirle este script.
 //
-// Mandos:  gatillo = terminar y subir · B o Y = empezar de nuevo · A o X = mostrar/ocultar puntos
+// Mandos:  gatillo = terminar y subir · B o Y = empezar de nuevo · A o X = nombre de la sala · lateral = escaneo de Meta
+// En la vista: paredes reconocidas en azul (verde cuando ya tienen foto), puertas en naranja y ventanas en celeste.
 
 using System.Collections;
 using System.Collections.Generic;
@@ -377,7 +378,7 @@ public class MiceScan : MonoBehaviour
     // alguna bloquea la app, la última línea recibida dice cuál ha sido.
     IEnumerator Start()
     {
-        Note("MiceScan v10 · Unity " + Application.unityVersion + " · " + SystemInfo.deviceModel + " · " + SystemInfo.graphicsDeviceType);
+        Note("MiceScan v11 · Unity " + Application.unityVersion + " · " + SystemInfo.deviceModel + " · " + SystemInfo.graphicsDeviceType);
         try
         {
             var rig = FindFirstObjectByType<OVRCameraRig>();
@@ -479,7 +480,8 @@ public class MiceScan : MonoBehaviour
 
     void ResetScan()
     {
-        photos.Clear(); photoMeta.Clear(); shots.Clear();
+        photos.Clear(); photoMeta.Clear(); shots.Clear(); photographed.Clear();
+        foreach (var kv in surfaces) if (kv.Value != null) kv.Value.material.color = SurfaceColor(kv.Key != null && Member(kv.Key, "Label") != null ? Member(kv.Key, "Label").ToString() : "", false);
         free.Clear(); wall.Clear(); obj.Clear(); objH.Clear(); ceil.Clear(); path.Clear(); painted.Clear();
         frames = 0;
         if (dots != null) dots.Clear();
@@ -574,9 +576,10 @@ public class MiceScan : MonoBehaviour
         int walls = 0;
         foreach (var kv in wall) if (kv.Value >= MinFrames) walls++;
         string s = (roomName.Length > 0 ? "Sala: " + roomName : "Sala sin nombre (A o X: ponerle nombre)") + "\n"
-                 + "Camina por toda la sala mirando a las paredes\n"
-                 + "Suelo visto: " + m2.ToString("0") + " m2 · paredes: " + (walls * Cell).ToString("0") + " m · fotos: " + photos.Count + (cam == null && !PcaPlaying() ? " (sin cámara)" : "") + "\n"
-                 + "Sala anotada por las gafas: " + (sceneCount > 0 ? sceneWalls + " paredes, " + sceneFurniture + " muebles" : "ninguna (botón lateral: escanearla)") + "\n"
+                 + (sceneWalls > 0
+                     ? "Paredes reconocidas: " + sceneWalls + " (azul) · con foto: " + photographed.Count + " (verde)\n" + "Párate 2 segundos mirando cada pared azul hasta que se ponga verde\n"
+                     : "Las gafas no tienen la sala: pulsa el botón lateral para escanearla\n")
+                 + "Fotos: " + photos.Count + (cam == null && !PcaPlaying() ? " (sin cámara)" : "") + "\n"
                  + "Gatillo: terminar y subir · B/Y: empezar de nuevo · A/X: nombre · Lateral: escaneo de Meta";
         return status.Length > 0 ? s + "\n" + status : s;
     }
@@ -642,16 +645,6 @@ public class MiceScan : MonoBehaviour
         foreach (var k in seenWall)
         {
             int n; wall.TryGetValue(k, out n); wall[k] = n + 1;
-            // Punto verde la primera vez que una celda de pared queda confirmada
-            if (n + 1 == MinFrames && painted.Add(k) && dots != null && dots.particleCount < 29000)
-            {
-                var ep = new ParticleSystem.EmitParams();
-                ep.position = new Vector3((KeyX(k) + 0.5f) * Cell, 1.5f, -(KeyZ(k) + 0.5f) * Cell);
-                ep.startColor = new Color(0.15f, 0.9f, 0.4f, 1f);
-                ep.startSize = 0.05f;
-                ep.startLifetime = 100000f;
-                dots.Emit(ep, 1);
-            }
         }
     }
 
@@ -769,9 +762,99 @@ public class MiceScan : MonoBehaviour
             else if (Member(a, "VolumeBounds") is Bounds) furn++;
         }
         sceneCount = n; sceneWalls = walls; sceneFurniture = furn;
+        PaintSurfaces();
         var sb = new StringBuilder();
         foreach (var kv in hist) sb.Append(kv.Key).Append(':').Append(kv.Value).Append(' ');
         sceneLabels = sb.ToString();
+    }
+
+    // ---- Paredes, suelo, techo, puertas y ventanas de Meta pintadas encima de la sala real ----
+    // Azul: pared reconocida · verde: pared ya fotografiada · naranja: puerta · celeste: ventana.
+    readonly Dictionary<MonoBehaviour, Renderer> surfaces = new Dictionary<MonoBehaviour, Renderer>();
+    readonly HashSet<MonoBehaviour> photographed = new HashSet<MonoBehaviour>();
+    Shader surfShader;
+    int surfErrors;
+
+    static Color SurfaceColor(string label, bool done)
+    {
+        if (label.Contains("DOOR")) return new Color(1f, 0.6f, 0.1f, 0.45f);
+        if (label.Contains("WINDOW")) return new Color(0.3f, 0.85f, 1f, 0.4f);
+        if (label.Contains("FLOOR")) return new Color(0.2f, 0.5f, 1f, 0.12f);
+        if (label.Contains("CEILING")) return new Color(0.2f, 0.5f, 1f, 0.1f);
+        return done ? new Color(0.15f, 0.85f, 0.35f, 0.28f) : new Color(0.2f, 0.5f, 1f, 0.22f);
+    }
+
+    void PaintSurfaces()
+    {
+        try
+        {
+            if (surfShader == null) surfShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (surfShader == null) return;
+            var alive = new HashSet<MonoBehaviour>();
+            foreach (var a in SceneAnchors())
+            {
+                object lab = Member(a, "Label");
+                string l = lab != null ? lab.ToString() : "";
+                if (!(l.Contains("WALL_FACE") || l.Contains("FLOOR") || l.Contains("CEILING") || l.Contains("DOOR") || l.Contains("WINDOW"))) continue;
+                object pr = Member(a, "PlaneRect");
+                if (!(pr is Rect)) continue;
+                alive.Add(a);
+                Renderer rend;
+                if (!surfaces.TryGetValue(a, out rend) || rend == null)
+                {
+                    Rect r = (Rect)pr;
+                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    var col = q.GetComponent<Collider>();
+                    if (col != null) Destroy(col);
+                    q.name = "MiceScanSuperficie";
+                    q.transform.SetParent(a.transform, false);
+                    // Puertas y ventanas un poco por delante de su pared para que se vean
+                    float lift = l.Contains("DOOR") || l.Contains("WINDOW") ? 0.01f : 0f;
+                    q.transform.localPosition = new Vector3(r.center.x, r.center.y, -lift);
+                    q.transform.localRotation = Quaternion.identity;
+                    q.transform.localScale = new Vector3(r.width, r.height, 1f);
+                    rend = q.GetComponent<Renderer>();
+                    rend.material = new Material(surfShader);
+                    rend.material.renderQueue = 3000 + (lift > 0 ? 2 : l.Contains("WALL") ? 1 : 0);
+                    surfaces[a] = rend;
+                }
+                rend.material.color = SurfaceColor(l, photographed.Contains(a));
+            }
+            // Lo que ya no existe (la sala se ha vuelto a escanear) se quita
+            var gone = new List<MonoBehaviour>();
+            foreach (var kv in surfaces) if (kv.Key == null || !alive.Contains(kv.Key)) gone.Add(kv.Key);
+            foreach (var g in gone) { Renderer rr; if (surfaces.TryGetValue(g, out rr) && rr != null) Destroy(rr.gameObject); surfaces.Remove(g); }
+        }
+        catch (System.Exception e) { if (surfErrors++ < 2) Note("ERROR superficies: " + e.Message); }
+    }
+
+    /// Marca como fotografiada la pared a la que mira la cámara (la primera que corta su rayo).
+    void MarkPhotographed(Vector3 origin, Vector3 dir)
+    {
+        MonoBehaviour best = null;
+        float bestT = float.MaxValue;
+        foreach (var kv in surfaces)
+        {
+            var a = kv.Key;
+            if (a == null) continue;
+            object lab = Member(a, "Label");
+            if (lab == null || !lab.ToString().Contains("WALL_FACE")) continue;
+            object pr = Member(a, "PlaneRect");
+            if (!(pr is Rect)) continue;
+            Rect r = (Rect)pr;
+            var plane = new Plane(a.transform.forward, a.transform.position);
+            float t;
+            if (!plane.Raycast(new Ray(origin, dir), out t) || t > 8f || t >= bestT) continue;
+            Vector3 local = a.transform.InverseTransformPoint(origin + dir * t);
+            if (local.x < r.xMin || local.x > r.xMax || local.y < r.yMin || local.y > r.yMax) continue;
+            best = a;
+            bestT = t;
+        }
+        if (best != null && photographed.Add(best))
+        {
+            Renderer rend;
+            if (surfaces.TryGetValue(best, out rend) && rend != null) rend.material.color = SurfaceColor("WALL_FACE", true);
+        }
     }
 
     /// Los elementos anotados por las gafas, tal cual (posición, giro, rectángulo o caja local).
@@ -1087,6 +1170,7 @@ public class MiceScan : MonoBehaviour
             + ",\"rot\":[" + q.x.ToString("0.#####", inv) + "," + q.y.ToString("0.#####", inv) + "," + q.z.ToString("0.#####", inv) + "," + q.w.ToString("0.#####", inv) + "]"
             + ",\"mirror\":" + (!usePca && cam.videoVerticallyMirrored ? "true" : "false") + ",\"angle\":" + (usePca ? 0 : cam.videoRotationAngle) + ",\"t\":" + Time.time.ToString("0.0", inv) + "}");
         photos.Add(jpg);
+        try { MarkPhotographed(cp, cq * Vector3.forward); } catch (System.Exception) { }
         if (photos.Count == 1)
         {
             long sum = 0;
