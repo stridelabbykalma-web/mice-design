@@ -122,7 +122,18 @@ function refine(label: string, b: { w: number; d: number; h: number }, m: { type
   return m;
 }
 
-export function importScan(json: unknown, fallbackHeight = 3): ScanResult {
+/**
+ * Por defecto solo se traen la sala (paredes, puertas, ventanas y altura) y las fotos: los
+ * muebles que detectan las gafas salen mal situados o mal identificados, y es mejor ponerlos
+ * después a mano. Con furniture: true se traen también.
+ */
+export function importScan(json: unknown, fallbackHeight = 3, opts: { furniture?: boolean } = {}): ScanResult {
+  const r = importScanAll(json, fallbackHeight);
+  if (opts.furniture) return r;
+  return { ...r, fixed: [], summary: r.summary.replace(/ · \d+ muebles[^.]*\./, '') };
+}
+
+function importScanAll(json: unknown, fallbackHeight: number): ScanResult {
   const f = json as ScanFile;
   if (!f || f.format !== 'mice-roomplan') throw new Error('No es un escaneo de MICE Design.');
   const walk = f.walk ? WalkScan.fromGrids(f.walk) : null;

@@ -81,7 +81,7 @@ function ScanCodeStart({ hotel, onDone }: { hotel: string; onDone: () => void })
   return (
     <div className="callout">
       <strong>🥽 Traer una sala escaneada con la app de las gafas (MICE Scan)</strong>
-      <p className="hint">Escribe el código de 6 cifras que muestran las gafas al terminar el escaneo. Se crea la sala con su forma, su altura y sus muebles.</p>
+      <p className="hint">Escribe el código de 6 cifras que muestran las gafas al terminar el escaneo. Se crea la sala con su forma, su altura, puertas, ventanas y fotos de las paredes. El mobiliario se añade después.</p>
       <div className="row gap wrap">
         <input placeholder="Nombre de la sala (p. ej. Salón Alhambra)" value={roomName} onChange={(e) => setRoomName(e.target.value)} style={{ minWidth: 220, flex: 1 }} />
         <input inputMode="numeric" placeholder="Código de 6 cifras" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ width: 170, fontSize: 18 }} />

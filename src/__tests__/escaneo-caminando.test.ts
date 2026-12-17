@@ -256,7 +256,7 @@ describe('escaneo caminando (profundidad de las gafas)', () => {
       ]);
       const file = JSON.parse(JSON.stringify({ format: 'mice-roomplan', version: 2, walls: [], name: 'Salón de prueba', walk: scan.toGrids() }));
       expect(JSON.stringify(file).length).toBeLessThan(60000);
-      const r = importScan(file);
+      const r = importScan(file, 3, { furniture: true });
       const dims = [r.width, r.depth].sort();
       expect(Math.abs(dims[0] - 6)).toBeLessThan(0.3);
       expect(Math.abs(dims[1] - 8)).toBeLessThan(0.3);
@@ -282,7 +282,7 @@ describe('escaneo caminando (profundidad de las gafas)', () => {
     const wall: number[] = [];
     for (let x = -251; x <= 250; x++) wall.push(x, -151, x, 150);
     for (let z = -151; z <= 150; z++) wall.push(-251, z, 250, z);
-    const r = importScan({ format: 'mice-roomplan', walls: [], walk: { cell: 0.1, free, wall, obj: [], path: [0, 0, 500, 0, 500, 500] } });
+    const r = importScan({ format: 'mice-roomplan', walls: [], walk: { cell: 0.1, free, wall, obj: [], path: [0, 0, 500, 0, 500, 500] } }, 3, { furniture: true });
     expect(Math.abs(r.width - 50)).toBeLessThan(0.5);
     expect(Math.abs(r.depth - 30)).toBeLessThan(0.5);
   });

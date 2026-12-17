@@ -202,7 +202,7 @@ describe('medir la sala con las gafas', () => {
       { label: 'COUCH', room: 1, pos: [10, 0.8, 0], rot: up, vol: [0, 0, -0.4, 2, 0.9, 0.8] },
     ];
     const walk = { cell: 0.1, free: [], wall: [], obj: [], path: [0, 0, 50, 0, 100, 0, 100, 50] };
-    const r = importScan({ format: 'mice-roomplan', version: 2, walls: [], walk, scene });
+    const r = importScan({ format: 'mice-roomplan', version: 2, walls: [], walk, scene }, 3, { furniture: true });
     expect([r.width, r.depth]).toEqual([6, 4]);
     expect(r.height).toBeCloseTo(2.5, 1);
     expect(r.items.filter((i) => i.type === 'puerta')).toHaveLength(1);
@@ -215,6 +215,12 @@ describe('medir la sala con las gafas', () => {
     expect(mesa.chairs).toBe(0);
     expect(mesa.h).toBeCloseTo(0.45, 1);
     expect(r.fixed).toHaveLength(2);
+    // Por defecto solo la sala: los muebles se ponen después a mano
+    const solo = importScan({ format: 'mice-roomplan', version: 2, walls: [], walk, scene });
+    expect(solo.fixed).toHaveLength(0);
+    expect(solo.items.filter((i) => i.type === 'puerta')).toHaveLength(1);
+    expect(solo.summary).not.toMatch(/muebles/);
+    expect(solo.summary).toMatch(/Revisa qué puertas son salidas de emergencia\.$/);
   });
 
   it('app nativa: sala en L anotada por Meta (el suelo llega como rectángulo envolvente): entran todas sus paredes', async () => {
@@ -234,7 +240,7 @@ describe('medir la sala con las gafas', () => {
       { label: 'DOOR_FRAME', room: 0, pos: [4, 1.05, 4.5], rot: qy(270), rect: [-0.45, -1.05, 0.9, 2.1] },
     ];
     const walk = { cell: 0.1, free: [], wall: [], obj: [], path: [100, -100, 200, -100, 100, -400] };
-    const r = importScan({ format: 'mice-roomplan', version: 2, walls: [], walk, scene });
+    const r = importScan({ format: 'mice-roomplan', version: 2, walls: [], walk, scene }, 3, { furniture: true });
     expect([r.width, r.depth]).toEqual([8, 6]);
     expect(r.outline).toHaveLength(6);
     expect(r.items.filter((i) => i.type === 'puerta')).toHaveLength(1);

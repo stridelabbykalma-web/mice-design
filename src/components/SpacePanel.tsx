@@ -757,7 +757,7 @@ function ScanCodeImport() {
   return (
     <div className="callout">
       <strong>🥽 Escaneo de la app de las gafas (MICE Scan)</strong>
-      <p className="hint">Al terminar de escanear, la app de las gafas muestra un código de 6 cifras. Escríbelo aquí para traer la sala con sus muebles.</p>
+      <p className="hint">Al terminar de escanear, la app de las gafas muestra un código de 6 cifras. Escríbelo aquí para traer la sala: paredes, puertas, ventanas, altura y fotos de las paredes. El mobiliario se añade después desde el catálogo o con las gafas.</p>
       <div className="row gap">
         <input inputMode="numeric" placeholder="Código de 6 cifras" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} onKeyDown={(e) => e.stopPropagation()} style={{ width: 150 }} />
         <button className="btn small" disabled={busy || code.length !== 6} onClick={take}>
