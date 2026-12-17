@@ -203,6 +203,44 @@ export async function recoverPassword(email: string) {
   await authCall(`recover?redirect_to=${encodeURIComponent(appUrl())}`, { email: email.trim() });
 }
 
+/**
+ * Enlaces de los correos de la cuenta (vuelven a la app con la sesión en la dirección):
+ *  · «He olvidado la contraseña» (type=recovery): sesión temporal para poner una nueva.
+ *  · Confirmación de la cuenta: se entra directamente.
+ *  · Enlace caducado o ya usado: mensaje para pedir otro.
+ */
+function linkFromUrl(): { recovery: Session | null; error: string } | null {
+  if (typeof location === 'undefined') return null;
+  const h = location.hash.slice(1);
+  if (!/(^|&)(access_token|error_code|error)=/.test(h)) return null;
+  const q = new URLSearchParams(h);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (q.get('error') || q.get('error_code')) {
+    const expired = /expired|invalid/i.test(`${q.get('error_code')} ${q.get('error_description')}`);
+    return { recovery: null, error: expired ? 'El enlace del correo ha caducado o ya se usó. Pide otro con «¿Has olvidado la contraseña?».' : q.get('error_description') ?? 'El enlace del correo no es válido.' };
+  }
+  const s = toSession(Object.fromEntries(q.entries()));
+  if (!s) return null;
+  if (q.get('type') === 'recovery') return { recovery: s, error: '' };
+  saveSession(s);
+  loadHotels().catch(() => undefined);
+  return null;
+}
+export const emailLink = linkFromUrl();
+
+/** Pone la contraseña nueva con la sesión del enlace del correo y entra. */
+export async function setNewPassword(s: Session, password: string) {
+  const res = await fetch(`${CLOUD.url}/auth/v1/user`, {
+    method: 'PUT',
+    headers: { apikey: CLOUD.key, 'Content-Type': 'application/json', Authorization: `Bearer ${s.access_token}` },
+    body: JSON.stringify({ password }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(errorText(data, res.status));
+  saveSession({ ...s, user: (data ?? s.user) as Session['user'] });
+  await loadHotels();
+}
+
 /** Gafas o móvil: entra con un código de un solo uso, sin cuenta propia. */
 export async function signInWithCode(code: string) {
   const created = !useAuth.getState().session;

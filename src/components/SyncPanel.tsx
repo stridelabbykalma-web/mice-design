@@ -18,6 +18,8 @@ import {
   ls,
   prettyCode,
   recoverPassword,
+  emailLink,
+  setNewPassword,
   removeMember,
   selectHotel,
   signIn,
@@ -77,6 +79,37 @@ export function AuthScreen() {
   const [info, setInfo] = useState('');
   const { busy, err, setErr, run } = useBusy();
 
+  const [recovery, setRecovery] = useState(emailLink?.recovery ?? null);
+  const [linkErr] = useState(emailLink?.error ?? '');
+
+  if (recovery)
+    return (
+      <div className="auth">
+        <div className="auth-card">
+          <div className="brand">
+            <span className="logo">◆</span> MICE Design
+          </div>
+          <p>Escribe la contraseña nueva de tu cuenta.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(async () => {
+                await setNewPassword(recovery, pw);
+                setRecovery(null);
+              });
+            }}
+          >
+            <Field label="Contraseña nueva" hint="Al menos 6 caracteres.">
+              <input type="password" autoComplete="new-password" required minLength={6} value={pw} onChange={(e) => setPw(e.target.value)} />
+            </Field>
+            <button className="btn primary wide" disabled={busy}>
+              {busy ? 'Un momento…' : 'Guardar y entrar'}
+            </button>
+          </form>
+          {err && <p className="error">{err}</p>}
+        </div>
+      </div>
+    );
   if (session) return <HotelPicker />;
 
   const clearHash = () => location.hash.startsWith('#c-') && history.replaceState(null, '', location.pathname + location.search);
@@ -172,7 +205,7 @@ export function AuthScreen() {
             </button>
           </form>
         )}
-        {err && <p className="error">{err}</p>}
+        {(err || linkErr) && <p className="error">{err || linkErr}</p>}
         {info && <p className="hint">{info}</p>}
         <button
           className="link muted"
