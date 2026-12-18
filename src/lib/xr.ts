@@ -27,8 +27,8 @@ interface XrState {
    * centímetros por encima o por debajo del real; se corrige con el suelo de su escaneo de la sala.
    */
   floorY: number;
-  /** De dónde sale la altura del suelo: el escaneo de la sala, el mando apoyado en el suelo o la estimada. */
-  floorSource: 'estimado' | 'escaneo' | 'mando';
+  /** De dónde sale la altura del suelo: el escaneo de la sala, lo que ven las gafas (auto), el mando apoyado en el suelo o la estimada. */
+  floorSource: 'estimado' | 'escaneo' | 'auto' | 'mando';
 }
 
 export const useXR = create<XrState>(() => ({ supportsAR: false, supportsVR: false, mode: null, task: 'ver', step: 0, message: '', editing: false, floorY: 0, floorSource: 'estimado' }));

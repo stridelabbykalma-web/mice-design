@@ -123,6 +123,9 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
   const unbounded = useRef<{ base: XRReferenceSpace; floor: XRReferenceSpace; done: boolean } | null>(null);
   const diagDone = useRef(false);
   const lastFloor = useRef(0);
+  const hitSrc = useRef<XRHitTestSource | null>(null);
+  /** Alturas del suelo vistas por el rayo automático (las últimas). */
+  const floorHits = useRef<number[]>([]);
   const btnA = useRef(false);
   const btnB = useRef(false);
   /** Las gafas tienen guardadas más salas además de esta. */
@@ -346,7 +349,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       const measuring = m === 'ar' && task === 'medir' && !!XRB && 'createProjectionLayer' in XRB.prototype;
       const init = {
         requiredFeatures: ['local-floor'],
-        optionalFeatures: ['hand-tracking', 'bounded-floor', 'plane-detection', 'anchors', ...(m === 'ar' ? ['unbounded'] : []), ...(measuring ? ['depth-sensing'] : [])],
+        optionalFeatures: ['hand-tracking', 'bounded-floor', 'plane-detection', 'anchors', 'hit-test', ...(m === 'ar' ? ['unbounded'] : []), ...(measuring ? ['depth-sensing'] : [])],
         ...(measuring ? { depthSensing: DEPTH_INIT } : {}),
       };
       const kind = m === 'ar' ? 'immersive-ar' : 'immersive-vr';
@@ -355,7 +358,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       // fotograma. Se vuelve a abrir la sesión sin profundidad.
       if (measuring && session.enabledFeatures?.includes('depth-sensing') && session.renderState.layers === undefined) {
         await session.end();
-        session = await xr.requestSession(kind, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor', 'plane-detection', 'anchors', 'unbounded'] });
+        session = await xr.requestSession(kind, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'bounded-floor', 'plane-detection', 'anchors', 'hit-test', 'unbounded'] });
         depthAsked.current = false;
       } else depthAsked.current = measuring;
       gl.xr.setReferenceSpaceType('local-floor');
@@ -369,6 +372,20 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       // las gafas la app deja de verse). Su origen no está en el suelo: se corrige en el
       // primer fotograma comparándolo con el espacio de suelo.
       unbounded.current = null;
+      // Suelo automático: rayo desde la cabeza hacia el suelo, por delante, contra lo que ven
+      // las gafas (sirve aunque la sala no esté escaneada con Meta)
+      hitSrc.current = null;
+      floorHits.current = [];
+      if (m === 'ar') {
+        try {
+          const viewer = await session.requestReferenceSpace('viewer');
+          const XRRayC = (window as unknown as { XRRay?: new (o: DOMPointInit, d: DOMPointInit) => XRRay }).XRRay;
+          const req = (session as XRSession & { requestHitTestSource?: (o: object) => Promise<XRHitTestSource> }).requestHitTestSource;
+          if (req && XRRayC) hitSrc.current = (await req.call(session, { space: viewer, offsetRay: new XRRayC({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: -0.6 }) })) ?? null;
+        } catch {
+          hitSrc.current = null;
+        }
+      }
       if (m === 'ar') {
         try {
           unbounded.current = { base: await session.requestReferenceSpace('unbounded'), floor: await session.requestReferenceSpace('local-floor'), done: false };
@@ -504,7 +521,37 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       }
       btnB.current = pressedB;
     }
+    // Suelo automático: se acumulan los puntos horizontales que ve el rayo por debajo de la cabeza
+    if (frame && ref && mode === 'ar' && hitSrc.current && (st.floorSource === 'estimado' || st.floorSource === 'auto')) {
+      const hits = (frame as XRFrame & { getHitTestResults?: (s: XRHitTestSource) => XRHitTestResult[] }).getHitTestResults?.(hitSrc.current) ?? [];
+      const pose = hits[0]?.getPose(ref);
+      const head = frame.getViewerPose(ref)?.transform.position;
+      if (pose && head) {
+        const q = pose.transform.orientation;
+        // Normal de la superficie (eje y de la pose): solo superficies horizontales
+        const ny = 1 - 2 * (q.x * q.x + q.z * q.z);
+        const y = pose.transform.position.y;
+        if (ny > 0.9 && head.y - y > 0.9) {
+          floorHits.current.push(y);
+          if (floorHits.current.length > 90) floorHits.current.shift();
+        }
+      }
+    }
     if (frame && ref && mode === 'ar' && now - lastFloor.current > 1000) {
+      // El suelo es lo más bajo que se ve de forma repetida (las mesas quedan por encima)
+      if ((st.floorSource === 'estimado' || st.floorSource === 'auto') && floorHits.current.length >= 15) {
+        const sorted = [...floorHits.current].sort((a, b) => a - b);
+        const y = sorted[Math.floor(sorted.length * 0.15)];
+        if (Math.abs(y) < 0.6 && Math.abs(y - st.floorY) > 0.015) {
+          const moved = Math.round((y - st.floorY) * 100);
+          useXR.setState({ floorY: y, floorSource: 'auto' });
+          if (st.floorSource === 'estimado' && Math.abs(moved) >= 3 && !st.message) {
+            const msg = `Suelo corregido automáticamente (${moved > 0 ? '+' : ''}${moved} cm)`;
+            useXR.setState({ message: msg });
+            window.setTimeout(() => useXR.getState().message === msg && useXR.setState({ message: '' }), 5000);
+          }
+        }
+      }
       // Suelo real: el del escaneo de la sala de las gafas más cercano (el «suelo» de la sesión
       // puede estar unos centímetros desplazado, y entonces los muebles se hunden o flotan)
       lastFloor.current = now;
