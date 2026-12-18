@@ -12,7 +12,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useStore } from '../store';
-import { findDef } from '../catalog';
+import { findDef, isRoundTable } from '../catalog';
+import { placeSettingsFor } from '../lib/tables';
 import type { CatalogDef } from '../types';
 import { useXR } from '../lib/xr';
 import { itemAt, panelHit, PANEL_BANDS, PANEL_COLS, PANEL_ROWS, XR_ACTIONS, xrTabs, type PanelHit } from '../lib/xrEdit';
@@ -359,7 +360,14 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
         const w = panel.mesh.position.clone().setY(useXR.getState().floorY);
         root.current!.updateMatrixWorld(true);
         const at = root.current!.worldToLocal(w);
-        const id = s.addItem({ type: hit.type, x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, rot: 0 });
+        const def = findDef(hit.type, s.project!.customCatalog);
+        const isBanquet = def?.category === 'mesas' && !!def.chairs && hit.type !== 'mesa-escuela';
+        const id = s.addItem({ type: hit.type, x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100, rot: 0, ...(isBanquet && isRoundTable(hit.type) ? { centerpiece: true } : {}) });
+        // Mesas de banquete: ya puestas, con plato, cubiertos y copas en cada silla
+        if (isBanquet) {
+          const table = useStore.getState().project!.items.find((x) => x.id === id);
+          if (table) s.addItems(placeSettingsFor(table, def));
+        }
         logEvent('gafas', `añadido desde las gafas: ${hit.type}`);
         startCarry(id, i, { x: at.x, z: at.z }, true);
         return;
@@ -382,7 +390,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
       if (!c || c.hand !== i) return;
       carry.current = null;
       if (c.fresh && pointsAtPanel(i)) {
-        useStore.getState().undo();
+        useStore.getState().removeItems([c.id]);
         say('Cancelado');
         return;
       }

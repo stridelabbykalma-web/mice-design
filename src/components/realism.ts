@@ -118,7 +118,7 @@ export function fabricMaps() {
 /** Material de tela del color pedido. */
 export function fabricMaterial(color: string, roughness = 0.92) {
   const f = fabricMaps();
-  return new THREE.MeshStandardMaterial({ color, roughness, ...(f ? { map: f.map, bumpMap: f.bump, bumpScale: 0.35 } : {}) });
+  return new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide, ...(f ? { map: f.map, bumpMap: f.bump, bumpScale: 0.35 } : {}) });
 }
 
 // ---------- Mantel hasta el suelo ----------
@@ -146,10 +146,10 @@ function perimeter(shape: { round: true; r: number } | { round: false; w: number
 }
 
 /**
- * Mantel: tablero cubierto y faldón hasta casi el suelo, con pliegues que se abren hacia abajo.
- * h = altura de la mesa.
+ * Mantel: tablero cubierto y faldón con pliegues que se abren hacia abajo.
+ * h = altura de la mesa; drop = largo del faldón (por debajo se ven las patas).
  */
-export function tableclothGeometry(shape: { round: true; r: number } | { round: false; w: number; d: number }, h: number): THREE.BufferGeometry {
+export function tableclothGeometry(shape: { round: true; r: number } | { round: false; w: number; d: number }, h: number, drop = 0.3): THREE.BufferGeometry {
   const over = 0.015;
   const pts = perimeter(shape.round ? { round: true, r: shape.r + over } : { round: false, w: shape.w + 2 * over, d: shape.d + 2 * over });
   const n = pts.length;
@@ -165,7 +165,8 @@ export function tableclothGeometry(shape: { round: true; r: number } | { round: 
   for (let j = 0; j <= rows; j++) {
     // Fila 0: el borde del tablero; fila 1: el canto redondeado; después el faldón hasta el suelo
     const t = j === 0 ? 0 : j === 1 ? 0.02 : 0.02 + ((j - 1) / (rows - 1)) * 0.98;
-    const y = j === 0 ? h : j === 1 ? h - 0.012 : h - 0.012 - ((j - 1) / (rows - 1)) * (h - 0.027);
+    const fall = Math.min(drop, h - 0.02);
+    const y = j === 0 ? h : j === 1 ? h - 0.012 : h - 0.012 - ((j - 1) / (rows - 1)) * (fall - 0.012);
     for (let i = 0; i <= n; i++) {
       const p = pts[i % n];
       const q = pts[(i + 1) % n];
@@ -181,7 +182,7 @@ export function tableclothGeometry(shape: { round: true; r: number } | { round: 
         nz = -nz;
       }
       const fold = Math.sin((s[i] / total) * folds * Math.PI * 2);
-      const out = j === 0 ? 0 : 0.008 + 0.04 * t * t + 0.022 * Math.pow(t, 1.2) * (0.5 + 0.5 * fold);
+      const out = j === 0 ? 0 : 0.008 + 0.02 * t * t + 0.016 * Math.pow(t, 1.2) * (0.5 + 0.5 * fold);
       pos.push(p.x + nx * out, y, p.z + nz * out);
       uv.push(s[i] / TILE, (h - y) / TILE);
     }
@@ -229,4 +230,94 @@ export function withFabric<T extends THREE.MeshStandardMaterial>(m: T): T {
     m.needsUpdate = true;
   }
   return m;
+}
+
+// ---------- Servicio de mesa: bajoplato, plato, servilleta, cubiertos y copas ----------
+// Coordenadas locales del cubierto: el comensal está en +z; la mesa (copas) hacia −z.
+
+const lathe = (pts: [number, number][], seg = 28) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+const nonIndexed = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => (g.deleteAttribute('uv'), g)))!;
+
+function cutlery(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const handle = (x: number) => new THREE.BoxGeometry(0.011, 0.004, 0.11).translate(x, 0.004, 0.07);
+  // Tenedores (izquierda): mango, cabeza y cuatro púas
+  for (const x of [-0.175, -0.2]) {
+    parts.push(handle(x));
+    parts.push(new THREE.BoxGeometry(0.022, 0.003, 0.03).translate(x, 0.005, 0.0));
+    for (const t of [-0.0075, -0.0025, 0.0025, 0.0075]) parts.push(new THREE.BoxGeometry(0.003, 0.003, 0.04).translate(x + t, 0.006, -0.034));
+  }
+  // Cuchillo y cuchara (derecha)
+  parts.push(handle(0.175));
+  parts.push(new THREE.BoxGeometry(0.016, 0.002, 0.11).translate(0.175, 0.004, -0.04));
+  parts.push(handle(0.2));
+  parts.push(new THREE.SphereGeometry(1, 12, 6).scale(0.019, 0.006, 0.028).translate(0.2, 0.006, -0.02));
+  // Cucharilla de postre sobre el plato
+  parts.push(new THREE.BoxGeometry(0.12, 0.003, 0.008).translate(0, 0.004, -0.15));
+  const g = nonIndexed(parts);
+  g.computeVertexNormals();
+  return g;
+}
+
+let settingGeo: Record<'charger' | 'plate' | 'napkin' | 'metal' | 'glass', THREE.BufferGeometry> | null = null;
+
+export function placeSettingGeometry() {
+  if (settingGeo) return settingGeo;
+  const charger = lathe([
+    [0, 0.001],
+    [0.15, 0.001],
+    [0.158, 0.008],
+    [0.152, 0.01],
+    [0.12, 0.006],
+    [0, 0.006],
+  ], 40).translate(0, 0, 0.02);
+  const plate = lathe([
+    [0, 0.008],
+    [0.085, 0.008],
+    [0.09, 0.012],
+    [0.13, 0.021],
+    [0.134, 0.023],
+    [0.128, 0.022],
+    [0.088, 0.014],
+    [0, 0.014],
+  ], 40).translate(0, 0, 0.02);
+  // Servilleta doblada en triángulo sobre el plato
+  const napkin = new THREE.CylinderGeometry(0.07, 0.07, 0.018, 3).scale(1, 1, 0.75).rotateY(Math.PI / 6).translate(0, 0.026, 0.035);
+  // Copas de agua y de vino (de cristal), detrás del plato a la derecha
+  const goblet = (cx: number, cz: number, k: number) =>
+    lathe([
+      [0, 0.001],
+      [0.03 * k, 0.001],
+      [0.031 * k, 0.004],
+      [0.005, 0.008],
+      [0.004, 0.09 * k],
+      [0.022 * k, 0.1 * k],
+      [0.038 * k, 0.135 * k],
+      [0.036 * k, 0.185 * k],
+      [0.034 * k, 0.19 * k],
+    ]).translate(cx, 0, cz);
+  const glass = nonIndexed([goblet(0.12, -0.13, 1.05), goblet(0.04, -0.16, 0.9)]);
+  glass.computeVertexNormals();
+  settingGeo = { charger, plate, napkin, metal: cutlery(), glass };
+  return settingGeo;
+}
+
+/** Patas de la mesa (lo que se ve bajo el mantel): cuatro patas y el tablero por debajo. */
+export function tableBaseGeometry(shape: { round: true; r: number } | { round: false; w: number; d: number }, h: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const legH = h - 0.03;
+  const leg = (x: number, z: number) => new THREE.CylinderGeometry(0.022, 0.018, legH, 10).translate(x, legH / 2, z);
+  if (shape.round) {
+    const k = shape.r * 0.55;
+    for (const [x, z] of [[k, k], [-k, k], [k, -k], [-k, -k]]) parts.push(leg(x * Math.SQRT1_2 * 1.2, z * Math.SQRT1_2 * 1.2));
+    parts.push(new THREE.CylinderGeometry(shape.r - 0.01, shape.r - 0.01, 0.025, 40).translate(0, h - 0.016, 0));
+  } else {
+    const ix = shape.w / 2 - 0.08;
+    const iz = shape.d / 2 - 0.08;
+    for (const [x, z] of [[ix, iz], [-ix, iz], [ix, -iz], [-ix, -iz]]) parts.push(leg(x, z));
+    parts.push(new THREE.BoxGeometry(shape.w - 0.02, 0.025, shape.d - 0.02).translate(0, h - 0.016, 0));
+  }
+  const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+  g.computeVertexNormals();
+  return g;
 }

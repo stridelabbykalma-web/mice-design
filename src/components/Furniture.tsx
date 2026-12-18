@@ -6,7 +6,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { chiavariGeometry, fabricMaterial, tableclothGeometry, withFabric } from './realism';
+import { chiavariGeometry, fabricMaterial, placeSettingGeometry, tableBaseGeometry, tableclothGeometry, withFabric } from './realism';
 import { sceneApi } from './sceneApi';
 import type { CatalogDef, Item } from '../types';
 import { findDef, isRoundTable, itemDims, rectChairLayout } from '../catalog';
@@ -164,6 +164,8 @@ function ScannedModel({ def, w, d, h }: { def: CatalogDef; w: number; d: number;
 // ---------- Piezas procedurales ----------
 
 const chairCushionMat = new THREE.MeshStandardMaterial({ color: '#f1ece2', roughness: 0.95 });
+/** Patas y tablero de las mesas (madera oscura). */
+const tableWood = new THREE.MeshStandardMaterial({ color: '#5a3e2b', roughness: 0.55 });
 
 function Chair({ color = '#c9a45c', conference = false }: { color?: string; conference?: boolean }) {
   if (!conference) {
@@ -250,10 +252,12 @@ function Centerpiece() {
 function RoundTable({ r, h, color, chairs, chairType, custom, centerpiece }: { r: number; h: number; color: string; chairs: number; chairType?: string; custom: CatalogDef[]; centerpiece?: boolean }) {
   const chairR = r + 0.32;
   const cloth = useMemo(() => tableclothGeometry({ round: true, r }, h), [r, h]);
+  const base = useMemo(() => tableBaseGeometry({ round: true, r }, h), [r, h]);
   const mat = useMemo(() => fabricMaterial(color), [color]);
   return (
     <group>
       <mesh geometry={cloth} material={mat} castShadow receiveShadow />
+      <mesh geometry={base} material={tableWood} castShadow />
       {centerpiece && <Centerpiece />}
       {Array.from({ length: chairs }, (_, i) => {
         const a = (i / chairs) * Math.PI * 2;
@@ -277,6 +281,7 @@ function RectTable({ type, w, d, h, color, chairs, chairType, custom, centerpiec
     ));
   const longCloth = type !== 'mesa-escuela';
   const cloth = useMemo(() => (longCloth ? tableclothGeometry({ round: false, w, d }, h) : null), [longCloth, w, d, h]);
+  const base = useMemo(() => (longCloth ? tableBaseGeometry({ round: false, w, d }, h) : null), [longCloth, w, d, h]);
   const mat = useMemo(() => fabricMaterial(color), [color]);
   return (
     <group>
@@ -286,6 +291,7 @@ function RectTable({ type, w, d, h, color, chairs, chairType, custom, centerpiec
           <meshStandardMaterial color={color} roughness={0.9} />
         </mesh>
       )}
+      {base && <mesh geometry={base} material={tableWood} castShadow />}
       {cloth ? (
         <mesh geometry={cloth} material={mat} castShadow receiveShadow />
       ) : (
@@ -826,39 +832,24 @@ function PhotoFrame({ assetId, w, h, d, frame }: { assetId?: string; w: number; 
 // ---------- Piezas de mesa ----------
 
 /** Cubierto completo para un comensal; el comensal está en +Z local. */
+const settingMat = {
+  charger: new THREE.MeshStandardMaterial({ color: '#c9a45c', metalness: 0.75, roughness: 0.3 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#e4e7ea', metalness: 0.5, roughness: 0.28 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#eef5f8', transparent: true, opacity: 0.32, roughness: 0.04, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }),
+  napkin: new THREE.MeshStandardMaterial({ color: '#f3ede2', roughness: 0.95 }),
+};
+
+/** Cubierto completo: bajoplato dorado, plato de porcelana, servilleta, cubiertos y dos copas. */
 function PlaceSetting({ color }: { color: string }) {
+  const g = placeSettingGeometry();
+  const plateMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.18, side: THREE.DoubleSide }), [color]);
   return (
     <group>
-      <mesh position={[0, 0.006, 0.02]}>
-        <cylinderGeometry args={[0.15, 0.145, 0.012, 32]} />
-        <meshStandardMaterial color="#c9a45c" metalness={0.5} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.016, 0.02]}>
-        <cylinderGeometry args={[0.13, 0.11, 0.012, 32]} />
-        <meshStandardMaterial color={color} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0.03, 0.02]}>
-        <boxGeometry args={[0.1, 0.02, 0.05]} />
-        <meshStandardMaterial color="#efe6d8" roughness={0.9} />
-      </mesh>
-      {[-0.17, -0.19].map((x) => (
-        <mesh key={x} position={[x, 0.004, 0.02]}>
-          <boxGeometry args={[0.012, 0.004, 0.19]} />
-          <meshStandardMaterial color="#cfd3d6" metalness={0.9} roughness={0.2} />
-        </mesh>
-      ))}
-      {[0.17, 0.19].map((x) => (
-        <mesh key={x} position={[x, 0.004, 0.02]}>
-          <boxGeometry args={[0.012, 0.004, 0.19]} />
-          <meshStandardMaterial color="#cfd3d6" metalness={0.9} roughness={0.2} />
-        </mesh>
-      ))}
-      <group position={[0.11, 0, -0.13]}>
-        <Glass />
-      </group>
-      <group position={[0.02, 0, -0.15]} scale={0.85}>
-        <Glass />
-      </group>
+      <mesh geometry={g.charger} material={settingMat.charger} receiveShadow />
+      <mesh geometry={g.plate} material={plateMat} castShadow receiveShadow />
+      <mesh geometry={g.napkin} material={withFabric(settingMat.napkin)} castShadow />
+      <mesh geometry={g.metal} material={settingMat.metal} />
+      <mesh geometry={g.glass} material={settingMat.glass} renderOrder={2} />
     </group>
   );
 }
