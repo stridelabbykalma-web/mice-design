@@ -22,7 +22,8 @@ export function xrTabs(custom: CatalogDef[]) {
 
 export const XR_ACTIONS = [
   { id: 'deshacer', label: '↶ Deshacer' },
-  { id: 'recolocar', label: 'Recolocar sala' },
+  { id: 'suelo', label: 'Ajustar suelo' },
+  { id: 'recolocar', label: 'Recolocar' },
   { id: 'cerrar', label: 'Cerrar panel' },
 ] as const;
 export type XrAction = (typeof XR_ACTIONS)[number]['id'];

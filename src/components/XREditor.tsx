@@ -198,6 +198,8 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
   const prevA = useRef(false);
   const prevB = useRef(false);
   const prevStick = useRef(0);
+  /** Esperando a que se apoye el mando en el suelo para ajustar su altura. */
+  const floorCal = useRef(false);
   const ray = useMemo(() => new THREE.Raycaster(), []);
 
   const active = () => {
@@ -304,6 +306,18 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
     // Pulsar (gatillo o pellizco): coger del panel, coger de la sala o usar un botón del panel
     const onStart = (i: number) => () => {
       if (!active() || carry.current) return;
+      // Ajustar el suelo: el mando apoyado en el suelo marca su altura
+      if (floorCal.current) {
+        floorCal.current = false;
+        const c = gl.xr.getController(i);
+        c.updateMatrixWorld(true);
+        const y = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld).y - 0.02;
+        const before = useXR.getState().floorY;
+        useXR.setState({ floorY: y, floorSource: 'mando' });
+        logEvent('gafas', 'suelo ajustado con el mando');
+        say(`Suelo ajustado (${Math.round((y - before) * 100)} cm respecto a antes)`);
+        return;
+      }
       const s = useStore.getState();
       const hit = onPanel(i);
       if (hit) {
@@ -313,6 +327,11 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
         }
         if (hit.kind === 'action') {
           if (hit.id === 'deshacer') s.undo();
+          if (hit.id === 'suelo') {
+            openPanel(false);
+            floorCal.current = true;
+            say('Apoya la punta del mando en el suelo\ny pulsa el gatillo');
+          }
           if (hit.id === 'cerrar') {
             openPanel(false);
             say(HINT);
@@ -389,7 +408,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
     if (on !== useXR.getState().editing) {
       useXR.setState({ editing: on });
       // Primero se deja leer el mensaje de la alineación; después, cómo editar
-      if (on) window.setTimeout(() => active() && !carry.current && !panelOpen.current && !useXR.getState().message && say(HINT), 6500);
+      if (on) window.setTimeout(() => active() && !carry.current && !panelOpen.current && !useXR.getState().message && say(HINT + (useXR.getState().floorSource === 'estimado' ? '\nSi los muebles se hunden o flotan: panel → Ajustar suelo' : '')), 6500);
     }
     // Botones de los mandos: A/X panel, B/Y borrar lo que se lleva, joystick girar
     let a = false;

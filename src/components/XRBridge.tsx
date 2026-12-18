@@ -419,7 +419,7 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
         unbounded.current = null;
         guide.set([]);
         if (root.current) root.current.visible = true;
-        useXR.setState({ mode: null, task: 'ver', step: 0, message: '', floorY: 0 });
+        useXR.setState({ mode: null, task: 'ver', step: 0, message: '', floorY: 0, floorSource: 'estimado' });
       });
     };
     return () => {
@@ -513,7 +513,8 @@ export function XRBridge({ root }: { root: React.RefObject<THREE.Group> }) {
       if (hp && floors.length) {
         const mid = (f: ScanPlane) => ({ x: f.points.reduce((s, q) => s + q.x, 0) / f.points.length, y: f.points.reduce((s, q) => s + q.y, 0) / f.points.length, z: f.points.reduce((s, q) => s + q.z, 0) / f.points.length });
         const best = floors.map(mid).sort((a, b) => Math.hypot(a.x - hp.x, a.z - hp.z) - Math.hypot(b.x - hp.x, b.z - hp.z))[0];
-        if (Math.abs(best.y) < 1.2 && Math.abs(best.y - st.floorY) > 0.01) useXR.setState({ floorY: best.y });
+        // Si el suelo se ha ajustado a mano con el mando, manda ese
+        if (st.floorSource !== 'mando' && Math.abs(best.y) < 1.2 && (Math.abs(best.y - st.floorY) > 0.01 || st.floorSource !== 'escaneo')) useXR.setState({ floorY: best.y, floorSource: 'escaneo' });
       }
     }
     if (frame && ref && g && mode === 'ar') {
