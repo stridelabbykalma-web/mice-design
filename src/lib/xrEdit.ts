@@ -24,7 +24,8 @@ export const XR_ACTIONS = [
   { id: 'deshacer', label: '↶ Deshacer' },
   { id: 'suelo', label: 'Ajustar suelo' },
   { id: 'recolocar', label: 'Recolocar' },
-  { id: 'cerrar', label: 'Cerrar panel' },
+  { id: 'cerrar', label: 'Cerrar' },
+  { id: 'salir', label: '✕ Salir' },
 ] as const;
 export type XrAction = (typeof XR_ACTIONS)[number]['id'];
 

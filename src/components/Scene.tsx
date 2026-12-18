@@ -820,20 +820,20 @@ function ShadowCatcher({ space }: { space: Space }) {
   );
 }
 
-/** Reflejos realistas en metales y cristal (entorno generado, sin descargar imágenes). */
-function XrEnvironment() {
+/** Reflejos realistas en metales, cristal y porcelana (entorno generado, sin descargar imágenes). */
+function SceneEnvironment({ intensity }: { intensity: number }) {
   const { gl, scene } = useThree();
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
-    scene.environmentIntensity = 0.5;
+    scene.environmentIntensity = intensity;
     return () => {
       scene.environment = null;
       env.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene]);
+  }, [gl, scene, intensity]);
   return null;
 }
 
@@ -1174,7 +1174,7 @@ export default function Scene() {
         <ApiBridge root={root} />
         <XRBridge root={root} />
         <XREditor root={root} />
-        {xrMode && <XrEnvironment />}
+        {(xrMode || view !== 'planta') && <SceneEnvironment intensity={xrMode ? 0.5 : 0.15} />}
       </Canvas>
       {splat === 'loading' && <div className="scene-status">Cargando la captura fotorrealista…</div>}
       {splat === 'error' && <div className="scene-status error">No se pudo abrir el splat. Comprueba que es un .ply de Gaussian splatting, un .splat o un .ksplat.</div>}

@@ -6,7 +6,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { chiavariGeometry, fabricMaterial, placeSettingGeometry, tableBaseGeometry, tableclothGeometry, withFabric } from './realism';
+import { chiavariGeometry, fabricMaterial, placeSettingGeometry, tableBaseGeometry, tableclothGeometry, withFabric, woodMaterial } from './realism';
 import { sceneApi } from './sceneApi';
 import type { CatalogDef, Item } from '../types';
 import { findDef, isRoundTable, itemDims, rectChairLayout } from '../catalog';
@@ -165,7 +165,8 @@ function ScannedModel({ def, w, d, h }: { def: CatalogDef; w: number; d: number;
 
 const chairCushionMat = new THREE.MeshStandardMaterial({ color: '#f1ece2', roughness: 0.95 });
 /** Patas y tablero de las mesas (madera oscura). */
-const tableWood = new THREE.MeshStandardMaterial({ color: '#5a3e2b', roughness: 0.55 });
+let tableWoodMat: THREE.MeshStandardMaterial | null = null;
+const woodMat = () => (tableWoodMat ??= woodMaterial());
 
 function Chair({ color = '#c9a45c', conference = false }: { color?: string; conference?: boolean }) {
   if (!conference) {
@@ -257,7 +258,7 @@ function RoundTable({ r, h, color, chairs, chairType, custom, centerpiece }: { r
   return (
     <group>
       <mesh geometry={cloth} material={mat} castShadow receiveShadow />
-      <mesh geometry={base} material={tableWood} castShadow />
+      <mesh geometry={base} material={woodMat()} castShadow />
       {centerpiece && <Centerpiece />}
       {Array.from({ length: chairs }, (_, i) => {
         const a = (i / chairs) * Math.PI * 2;
@@ -291,7 +292,7 @@ function RectTable({ type, w, d, h, color, chairs, chairType, custom, centerpiec
           <meshStandardMaterial color={color} roughness={0.9} />
         </mesh>
       )}
-      {base && <mesh geometry={base} material={tableWood} castShadow />}
+      {base && <mesh geometry={base} material={woodMat()} castShadow />}
       {cloth ? (
         <mesh geometry={cloth} material={mat} castShadow receiveShadow />
       ) : (
@@ -847,7 +848,7 @@ function PlaceSetting({ color }: { color: string }) {
     <group>
       <mesh geometry={g.charger} material={settingMat.charger} receiveShadow />
       <mesh geometry={g.plate} material={plateMat} castShadow receiveShadow />
-      <mesh geometry={g.napkin} material={withFabric(settingMat.napkin)} castShadow />
+      <mesh geometry={g.napkin} material={withFabric(settingMat.napkin, 'lino')} castShadow />
       <mesh geometry={g.metal} material={settingMat.metal} />
       <mesh geometry={g.glass} material={settingMat.glass} renderOrder={2} />
     </group>

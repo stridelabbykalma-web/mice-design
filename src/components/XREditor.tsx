@@ -20,7 +20,7 @@ import { itemAt, panelHit, PANEL_BANDS, PANEL_COLS, PANEL_ROWS, XR_ACTIONS, xrTa
 import { logEvent } from '../lib/usageLog';
 
 const floorAt = () => new THREE.Plane(new THREE.Vector3(0, 1, 0), -useXR.getState().floorY);
-const HINT = 'A o X: panel de muebles (arrástralos a la sala)\nGatillo mantenido sobre un mueble: moverlo';
+const HINT = 'A o X: panel de muebles (arrástralos a la sala)\nGatillo mantenido sobre un mueble: moverlo · B o Y mantenido: salir';
 const PW = 1200;
 const PH = 900;
 
@@ -201,6 +201,8 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
   const prevA = useRef(false);
   const prevB = useRef(false);
   const prevStick = useRef(0);
+  /** Desde cuándo se mantiene B o Y sin llevar nada (mantenerlo 1,5 s sale de las gafas). */
+  const holdB = useRef(0);
   /** Esperando a que se apoye el mando en el suelo para ajustar su altura. */
   const floorCal = useRef(false);
   /** Botón lateral apretado en cada mando. */
@@ -346,6 +348,11 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
             floorCal.current = true;
             say('Apoya la punta del mando en el suelo\ny pulsa el gatillo');
           }
+          if (hit.id === 'salir') {
+            openPanel(false);
+            gl.xr.getSession()?.end();
+            return;
+          }
           if (hit.id === 'cerrar') {
             openPanel(false);
             say(HINT);
@@ -450,13 +457,23 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
       const x = g.axes[2] ?? 0;
       if (Math.abs(x) > Math.abs(stick)) stick = x;
     });
+    // B o Y mantenido 1,5 s (sin llevar nada): salir de las gafas, también en modo solo ver
+    const stx = useXR.getState();
+    if (b && !carry.current && stx.task === 'ver') {
+      if (!holdB.current) holdB.current = performance.now();
+      else if (performance.now() - holdB.current > 1500) {
+        holdB.current = 0;
+        gl.xr.getSession()?.end();
+        return;
+      }
+    } else holdB.current = 0;
     if (!on) {
       if (panelOpen.current) openPanel(false);
       carry.current = null;
       // Gafas emparejadas solo para ver: avisar de por qué no se abre el panel
       const st = useXR.getState();
       if (a && !prevA.current && st.mode === 'ar' && st.task === 'ver' && st.step === 2 && useStore.getState().readOnly)
-        say('Estas gafas solo pueden ver el montaje.\nPara editar desde aquí, entra en las gafas con tu cuenta del hotel');
+        say('Estas gafas solo pueden ver el montaje (B o Y mantenido: salir).\nPara editar desde aquí, entra en las gafas con tu cuenta del hotel');
       prevA.current = a;
       return;
     }

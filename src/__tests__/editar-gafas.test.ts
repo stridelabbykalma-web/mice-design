@@ -30,7 +30,8 @@ describe('editar el montaje desde las gafas', () => {
     // Casilla vacía de la pestaña de asientos (solo tiene 4)
     expect(panelHit(0.1, 0.3, XR_TABS, 1)).toBeNull();
     expect(panelHit(0.1, 0.05, XR_TABS, 0)).toEqual({ kind: 'action', id: 'deshacer' });
-    expect(panelHit(0.9, 0.05, XR_TABS, 0)).toEqual({ kind: 'action', id: 'cerrar' });
+    expect(panelHit(0.7, 0.05, XR_TABS, 0)).toEqual({ kind: 'action', id: 'cerrar' });
+    expect(panelHit(0.95, 0.05, XR_TABS, 0)).toEqual({ kind: 'action', id: 'salir' });
   });
   it('los muebles propios del hotel tienen su pestaña', () => {
     const own: CatalogDef[] = [{ type: 'c_sillon', name: 'Sillón del lobby', category: 'asientos', w: 0.9, d: 0.9, h: 0.9, price: 0, color: '#888' }];

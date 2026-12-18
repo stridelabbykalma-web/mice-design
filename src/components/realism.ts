@@ -115,14 +115,39 @@ export function fabricMaps() {
   return fabric;
 }
 
-/** Material de tela del color pedido. */
-export function fabricMaterial(color: string, roughness = 0.92) {
+// ---------- Texturas reales (CC0, Poly Haven, reducidas a 512 px en public/textures) ----------
+const texCache = new Map<string, THREE.Texture>();
+function realTex(name: string, color: boolean): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  let t = texCache.get(name);
+  if (!t) {
+    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(name, t);
+  }
+  return t;
+}
+
+/** Mapas PBR (color, relieve y rugosidad) de una textura real: «lino», «cojin» o «madera». */
+export function pbrMaps(name: 'lino' | 'cojin' | 'madera') {
+  const map = realTex(`${name}_color`, true);
+  const normalMap = realTex(`${name}_normal`, false);
+  const roughnessMap = realTex(`${name}_rugosidad`, false);
+  return map && normalMap && roughnessMap ? { map, normalMap, roughnessMap } : null;
+}
+
+/** Material de tela del color pedido (lino real; si no hay navegador, la textura generada). */
+export function fabricMaterial(color: string, roughness = 1) {
+  const p = pbrMaps('lino');
+  if (p) return new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide, ...p, normalScale: new THREE.Vector2(0.8, 0.8) });
   const f = fabricMaps();
-  return new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide, ...(f ? { map: f.map, bumpMap: f.bump, bumpScale: 0.35 } : {}) });
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.92, side: THREE.DoubleSide, ...(f ? { map: f.map, bumpMap: f.bump, bumpScale: 0.35 } : {}) });
 }
 
 // ---------- Mantel hasta el suelo ----------
-const TILE = 0.14; // metros por repetición de la textura (hilo fino)
+const TILE = 0.3; // metros por repetición de la textura
 
 /** Perímetro de la mesa: círculo o rectángulo de esquinas redondeadas, en puntos (x, z). */
 function perimeter(shape: { round: true; r: number } | { round: false; w: number; d: number }, n = 120): { x: number; z: number }[] {
@@ -221,15 +246,31 @@ export function chiavariGeometry() {
 }
 
 /** Pone la textura de tela a un material ya creado (cuando hay navegador). */
-export function withFabric<T extends THREE.MeshStandardMaterial>(m: T): T {
+export function withFabric<T extends THREE.MeshStandardMaterial>(m: T, kind: 'lino' | 'cojin' = 'cojin'): T {
+  if (m.map) return m;
+  const p = pbrMaps(kind);
+  if (p) {
+    m.map = p.map;
+    m.normalMap = p.normalMap;
+    m.roughnessMap = p.roughnessMap;
+    m.roughness = 1;
+    m.needsUpdate = true;
+    return m;
+  }
   const f = fabricMaps();
-  if (f && !m.map) {
+  if (f) {
     m.map = f.map;
     m.bumpMap = f.bump;
     m.bumpScale = 0.35;
     m.needsUpdate = true;
   }
   return m;
+}
+
+/** Madera de las patas y el tablero (textura real). */
+export function woodMaterial(): THREE.MeshStandardMaterial {
+  const p = pbrMaps('madera');
+  return new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, ...(p ?? { color: '#5a3e2b', roughness: 0.55 }) });
 }
 
 // ---------- Servicio de mesa: bajoplato, plato, servilleta, cubiertos y copas ----------
