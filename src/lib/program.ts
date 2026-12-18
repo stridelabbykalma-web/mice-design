@@ -1,3 +1,4 @@
+import { dressTables } from './tables';
 // Programa del evento por fases: cada tipo de evento MICE sigue una secuencia típica
 // (ver docs/estructura-eventos-mice.md). Cada fase en la sala es una propuesta (montaje)
 // propia; entre fases se calcula el cambio de montaje: qué se retira, qué se monta, cuánto
@@ -263,6 +264,8 @@ export function buildProgram(project: Project, kind: EventKind, pax: number, sta
       items = [...arch.map((i) => ({ ...i })), ...r.items.map((i) => ({ ...i, id: uid('i_') }) as Item)];
       if (s.room.presidencia) items.push(...presidencia(project, items, s.room.presidencia));
       if (s.room.pista) items = withDanceFloor(project, items);
+      // Banquete: mesas puestas (cubierto en cada silla y centro de flores)
+      if (o.type === 'banquete') items = dressTables(items, project.customCatalog).map((i) => ('id' in i && (i as Item).id ? (i as Item) : ({ ...i, id: uid('i_') } as Item)));
       layout = o.type;
     } else {
       const src = prev ?? arch;

@@ -84,6 +84,30 @@ export function placeSettingsFor(table: Item, def?: CatalogDef): Omit<Item, 'id'
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
+/** ¿Es una mesa de comensales que se viste (con sillas, no de escuela)? */
+export function isDressable(type: string, custom: CatalogDef[]) {
+  const def = findDef(type, custom);
+  return def?.category === 'mesas' && !!def.chairs && type !== 'mesa-escuela';
+}
+
+/**
+ * Mesas puestas: a cada mesa de comensales le añade el cubierto completo en cada silla y, a
+ * las redondas, el centro de flores. Devuelve las mesas y la decoración nueva.
+ */
+export function dressTables<T extends Omit<Item, 'id'>>(items: T[], custom: CatalogDef[]): Omit<Item, 'id'>[] {
+  const out: Omit<Item, 'id'>[] = [];
+  for (const it of items) {
+    if (!isDressable(it.type, custom)) {
+      out.push(it);
+      continue;
+    }
+    const table = { ...it, ...(isRoundTable(it.type) ? { centerpiece: true } : {}) };
+    out.push(table);
+    out.push(...placeSettingsFor({ ...table, id: '' } as Item, findDef(it.type, custom)));
+  }
+  return out;
+}
+
 /** Guarda una mesa con su decoración como plantilla reutilizable. */
 export function makeTemplate(project: Project, table: Item): TableTemplate {
   const { id: _i, x: _x, z: _z, rot: _r, label: _l, ...base } = table;

@@ -1,3 +1,4 @@
+import { dressTables } from './tables';
 import type { Project, Space, SpaceMethod } from '../types';
 import { newProject } from '../store';
 import { generateLayout, defaultOptions } from './layouts';
@@ -49,7 +50,7 @@ export function demoProject(): Project {
   const layout = generateLayout(p, { ...defaultOptions('banquete'), pax: 150 });
   let n = 0;
   p.items.push(
-    ...layout.items.map((it) => ({ ...it, id: uid('i_'), label: it.type.startsWith('mesa') ? `Mesa ${++n}` : undefined })),
+    ...dressTables(layout.items, p.customCatalog).map((it) => ({ ...it, id: uid('i_'), label: it.type.startsWith('mesa') ? `Mesa ${++n}` : undefined })),
     { id: uid('i_'), type: 'uplight', x: -11.5, z: -7.5, rot: 0, color: '#ff9e3d' },
     { id: uid('i_'), type: 'uplight', x: 11.5, z: -7.5, rot: 0, color: '#ff9e3d' },
     { id: uid('i_'), type: 'uplight', x: -11.5, z: 7.5, rot: 0, color: '#7b61ff' },
@@ -109,6 +110,6 @@ export async function demoScanProject(): Promise<Project> {
   const layout = generateLayout(p, { ...defaultOptions('banquete'), tableType: 'mesa-redonda-150', pax: 80, margin: 1.0 });
   p.event.pax = layout.pax;
   let n = 0;
-  p.items.push(...layout.items.map((it) => ({ ...it, id: uid('i_'), color: it.chairs ? '#efe4cf' : undefined, label: it.chairs ? `Mesa ${++n}` : undefined })));
+  p.items.push(...dressTables(layout.items, p.customCatalog).map((it) => ({ ...it, id: uid('i_'), color: it.chairs ? '#efe4cf' : undefined, label: it.chairs ? `Mesa ${++n}` : undefined })));
   return p;
 }

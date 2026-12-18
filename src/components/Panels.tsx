@@ -7,7 +7,7 @@ import { addAsset, uid } from '../lib/db';
 import { loadGltf } from './Furniture';
 import { requestRectify } from './Rectify';
 import { TableGuests } from './GuestsPanel';
-import { attachedDecor, isDecorDef, isTableDef, makeTemplate, placeSettingsFor, tableAt } from '../lib/tables';
+import { attachedDecor, dressTables, isDecorDef, isTableDef, makeTemplate, placeSettingsFor, tableAt } from '../lib/tables';
 import { saveFurnitureToLibrary, useLibrary } from '../lib/library';
 import { LAYOUT_INFO, LayoutOptions, defaultOptions, generateLayout, generatedTypes } from '../lib/layouts';
 import { analyze, capacitySummary } from '../lib/safety';
@@ -283,6 +283,7 @@ export function LayoutPanel() {
   const updateEvent = useStore((s) => s.updateEvent);
   const [opts, setOpts] = useState<LayoutOptions>(() => ({ ...defaultOptions((project.event.layout || 'banquete') as LayoutType), pax: project.event.pax || 0 }));
   const [replace, setReplace] = useState(true);
+  const [dressed, setDressed] = useState(true);
   const [result, setResult] = useState('');
   const all = [...project.customCatalog, ...BASE_CATALOG];
 
@@ -300,7 +301,9 @@ export function LayoutPanel() {
   const [decorId, setDecorId] = useState('');
   const apply = () => {
     const r = generateLayout(project, opts);
-    addItems(r.items, replace ? generatedTypes(project) : undefined);
+    // Mesas puestas (cubierto en cada silla y centro de flores), salvo si se aplica una mesa decorada del hotel
+    const withDecor = dressed && !decorId ? dressTables(r.items, project.customCatalog) : r.items;
+    addItems(withDecor, replace ? generatedTypes(project) : undefined);
     // Mesa decorada del hotel: se aplica a todas las mesas generadas
     const tpl = libTables.find((e) => e.id === decorId)?.table;
     if (tpl) {
@@ -385,6 +388,7 @@ export function LayoutPanel() {
           {opts.type === 'banquete' && <Toggle checked={opts.staggered} onChange={(staggered) => setOpts({ ...opts, staggered })} label="Mesas al tresbolillo" />}
         </div>
         <Toggle checked={replace} onChange={setReplace} label="Sustituir el mobiliario actual (se conservan la arquitectura y la decoración de pared y techo)" />
+        {(opts.type === 'banquete' || opts.type === 'imperial') && <Toggle checked={dressed} onChange={setDressed} label="Mesas puestas: plato, cubiertos y copas en cada silla y centro de flores" />}
         <div className="callout">
           Vista previa: <strong>{preview.pax} personas</strong>
           {preview.warning && <div className="warn-text">{preview.warning}</div>}
