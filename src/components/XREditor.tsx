@@ -184,6 +184,8 @@ interface Carry {
   grab: { x: number; z: number };
   start: Record<string, { x: number; z: number; rot: number }>;
   last: number;
+  /** Último punto al que se llevó (para girar sin moverlo). */
+  lastTo?: { x: number; z: number };
   /** Recién sacado del panel (si se suelta sobre el panel, se cancela). */
   fresh: boolean;
 }
@@ -200,6 +202,10 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
   const prevStick = useRef(0);
   /** Esperando a que se apoye el mando en el suelo para ajustar su altura. */
   const floorCal = useRef(false);
+  /** Botón lateral apretado en cada mando. */
+  const squeezing = useRef<Record<number, boolean>>({});
+  /** Girando lo que se lleva (gatillo + lateral): el mueble se queda quieto y gira con el mando. */
+  const twist = useRef<{ hand: number; point: { x: number; z: number }; yaw0: number; applied: number } | null>(null);
   const ray = useMemo(() => new THREE.Raycaster(), []);
 
   const active = () => {
@@ -222,6 +228,12 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
     if (!p || !root.current) return null;
     root.current.updateMatrixWorld(true);
     return root.current.worldToLocal(p.clone());
+  };
+  /** Hacia dónde apunta el mando i en la planta de la sala (radianes). */
+  const yawOf = (i: number) => {
+    const d = controllerRay(i).direction.clone();
+    if (root.current) d.applyQuaternion(root.current.getWorldQuaternion(new THREE.Quaternion()).invert());
+    return Math.atan2(d.x, d.z);
   };
   const onPanel = (i: number): PanelHit => {
     if (!panel.mesh.visible) return null;
@@ -247,7 +259,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
     carry.current = { id, hand, grab, start, last: 0, fresh };
     const it = s.project!.items.find((x) => x.id === id);
     const name = it?.label ?? findDef(it?.type ?? '', s.project!.customCatalog)?.name ?? 'Mueble';
-    say(`${name}: llévalo donde quieras y suelta el gatillo\nJoystick: girar 15° · B o Y: borrar${fresh ? ' · soltar sobre el panel: cancelar' : ''}`);
+    say(`${name}: llévalo donde quieras y suelta el gatillo\nCon el botón lateral apretado, gira el mando para girarlo · B o Y: borrar${fresh ? ' · soltar sobre el panel: cancelar' : ''}`);
   };
 
   /** Mueve (y gira) lo que se lleva: el mueble y lo que tiene encima, como un bloque. */
@@ -265,6 +277,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
         c.start[id] = { x: main.x + dx * Math.cos(a) + dz * Math.sin(a), z: main.z - dx * Math.sin(a) + dz * Math.cos(a), rot: p.rot + dRot };
       }
     }
+    c.lastTo = { x: to.x, z: to.z };
     const mx = to.x - c.grab.x;
     const mz = to.z - c.grab.z;
     const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -373,7 +386,10 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
         say('Cancelado');
         return;
       }
-      const p = floorPoint(i);
+      // Si se estaba girando, se suelta donde estaba (el rayo se ha movido al girar el mando)
+      const tw = twist.current;
+      twist.current = null;
+      const p = tw && tw.hand === i ? tw.point : floorPoint(i);
       if (p) {
         carry.current = c;
         applyCarry({ x: p.x, z: p.z });
@@ -383,15 +399,19 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
       say(panelOpen.current ? 'Arrastra otro mueble del panel, o A o X para cerrarlo' : HINT);
     };
     const handlers = ctrls.map((c, i) => {
-      const h = { start: onStart(i), end: onEnd(i) };
+      const h = { start: onStart(i), end: onEnd(i), sqOn: () => (squeezing.current[i] = true), sqOff: () => (squeezing.current[i] = false) };
       c.addEventListener('selectstart', h.start);
       c.addEventListener('selectend', h.end);
+      c.addEventListener('squeezestart', h.sqOn);
+      c.addEventListener('squeezeend', h.sqOff);
       return h;
     });
     return () => {
       ctrls.forEach((c, i) => {
         c.removeEventListener('selectstart', handlers[i].start);
         c.removeEventListener('selectend', handlers[i].end);
+        c.removeEventListener('squeezestart', handlers[i].sqOn);
+        c.removeEventListener('squeezeend', handlers[i].sqOff);
       });
       panel.mesh.removeFromParent();
     };
@@ -443,7 +463,28 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
     prevB.current = b;
     const dir = stick > 0.7 ? 1 : stick < -0.7 ? -1 : 0;
     const c = carry.current;
-    if (c) {
+    if (c && squeezing.current[c.hand] && c.lastTo) {
+      // Gatillo + lateral: el mueble se queda donde está y gira lo que gire el mando (de 5 en 5°)
+      if (!twist.current || twist.current.hand !== c.hand) twist.current = { hand: c.hand, point: { ...c.lastTo }, yaw0: yawOf(c.hand), applied: 0 };
+      const tw = twist.current;
+      let d = yawOf(c.hand) - tw.yaw0;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      const target = Math.round((d * 180) / Math.PI / 5) * 5;
+      if (target !== tw.applied) {
+        applyCarry(tw.point, target - tw.applied);
+        tw.applied = target;
+      }
+    } else if (c) {
+      if (twist.current) {
+        // Al soltar el lateral se sigue moviendo desde donde quedó, sin saltos
+        const tw = twist.current;
+        twist.current = null;
+        const p0 = floorPoint(c.hand);
+        if (p0) {
+          for (const k of Object.keys(c.start)) c.start[k] = { ...c.start[k], x: c.start[k].x + tw.point.x - c.grab.x, z: c.start[k].z + tw.point.z - c.grab.z };
+          c.grab = { x: p0.x, z: p0.z };
+        }
+      }
       const now = performance.now();
       // Recién sacado del panel: no se mueve mientras el rayo siga sobre el panel
       const overPanel = c.fresh && pointsAtPanel(c.hand);
@@ -456,6 +497,7 @@ export function XREditor({ root }: { root: React.RefObject<THREE.Group> }) {
         applyCarry({ x: p.x, z: p.z });
       }
     }
+    if (!c) twist.current = null;
     prevStick.current = dir;
     // Resaltar lo que se señala en el panel
     if (panelOpen.current) {
