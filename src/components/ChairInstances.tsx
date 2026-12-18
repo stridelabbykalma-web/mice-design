@@ -11,6 +11,7 @@ import type { CatalogDef, Item, Project } from '../types';
 import { findDef, isRoundTable, itemDims, rectChairLayout } from '../catalog';
 import { DEG } from '../lib/geometry';
 import { chiavariGeometry, withFabric } from './realism';
+import { useRealChair } from './realModels';
 
 /** Si es true, las mesas y sillas no dibujan sus sillas genéricas (lo hace ChairInstances). */
 export const InstancedChairsContext = createContext(false);
@@ -164,12 +165,20 @@ export function ChairInstances({
 }) {
   const poses = useMemo(() => collectChairs(project, elevation), [project.items, project.customCatalog, elevation]);
   useMemo(() => withFabric(MAT.banquetCushion), []);
+  const real = useRealChair();
   const banquet = useMemo(() => poses.filter((p) => !p.conference), [poses]);
   const conf = useMemo(() => poses.filter((p) => p.conference), [poses]);
   return (
     <group name="sillas-agrupadas">
-      <Batch poses={banquet} geometry={GEO.banquetCushion} material={MAT.banquetCushion} colored={false} onDown={onDown} />
-      <Batch poses={banquet} geometry={GEO.banquetFrame} material={MAT.banquetFrame} colored onDown={onDown} />
+      {real ? (
+        // Silla real (modelo 3D con sus texturas): una orden de dibujo por pieza para todas las sillas
+        real.map((p, i) => <Batch key={i} poses={banquet} geometry={p.geometry} material={p.material} colored={false} onDown={onDown} />)
+      ) : (
+        <>
+          <Batch poses={banquet} geometry={GEO.banquetCushion} material={MAT.banquetCushion} colored={false} onDown={onDown} />
+          <Batch poses={banquet} geometry={GEO.banquetFrame} material={MAT.banquetFrame} colored onDown={onDown} />
+        </>
+      )}
       <Batch poses={conf} geometry={GEO.confUpholstery} material={MAT.confUpholstery} colored={false} onDown={onDown} />
       <Batch poses={conf} geometry={GEO.confLegs} material={MAT.confLegs} colored={false} onDown={onDown} />
     </group>

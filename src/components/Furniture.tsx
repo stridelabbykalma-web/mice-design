@@ -8,6 +8,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { chiavariGeometry, fabricMaterial, placeSettingGeometry, tableBaseGeometry, tableclothGeometry, withFabric, woodMaterial } from './realism';
 import { sceneApi } from './sceneApi';
+import { useRealChair, useRealFlowers } from './realModels';
 import type { CatalogDef, Item } from '../types';
 import { findDef, isRoundTable, itemDims, rectChairLayout } from '../catalog';
 import { assetUrl, getAsset } from '../lib/db';
@@ -169,6 +170,15 @@ let tableWoodMat: THREE.MeshStandardMaterial | null = null;
 const woodMat = () => (tableWoodMat ??= woodMaterial());
 
 function Chair({ color = '#c9a45c', conference = false }: { color?: string; conference?: boolean }) {
+  const real = useRealChair();
+  if (!conference && real)
+    return (
+      <group>
+        {real.map((p, i) => (
+          <mesh key={i} geometry={p.geometry} material={p.material} castShadow receiveShadow />
+        ))}
+      </group>
+    );
   if (!conference) {
     const g = chiavariGeometry();
     return (
@@ -228,8 +238,16 @@ const FLOWERS: [number, number, number, string][] = [
   [0.0, 0.28, 0.09, '#d98fa2'],
 ];
 
-/** Centro de mesa: jarrón de cristal bajo con un ramo de flores y algo de verde. */
+/** Centro de mesa: el jarrón con flores real (modelo 3D) o, mientras carga, uno generado. */
 function Centerpiece() {
+  const real = useRealFlowers();
+  const obj = useMemo(() => real?.clone(), [real]);
+  if (obj)
+    return (
+      <group position={[0, 0.77, 0]} scale={2.2}>
+        <primitive object={obj} />
+      </group>
+    );
   return (
     <group position={[0, 0.77, 0]}>
       <mesh position={[0, 0.09, 0]}>
