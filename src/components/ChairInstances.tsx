@@ -10,6 +10,7 @@ import { useThree, type ThreeEvent } from '@react-three/fiber';
 import type { CatalogDef, Item, Project } from '../types';
 import { findDef, isRoundTable, itemDims, rectChairLayout } from '../catalog';
 import { DEG } from '../lib/geometry';
+import { chiavariGeometry, withFabric } from './realism';
 
 /** Si es true, las mesas y sillas no dibujan sus sillas genéricas (lo hace ChairInstances). */
 export const InstancedChairsContext = createContext(false);
@@ -26,16 +27,16 @@ const seat = () => new THREE.BoxGeometry(0.44, 0.06, 0.44).translate(0, SEAT_H, 
 const back = () => new THREE.BoxGeometry(0.42, 0.42, 0.04).translate(0, SEAT_H + 0.24, 0.2);
 
 const GEO = {
-  // Silla de banquete: cojín claro + estructura (respaldo y patas) del color de la silla
-  banquetCushion: seat(),
-  banquetFrame: mergeGeometries([back(), ...legs()])!,
+  // Silla de banquete (Chiavari): cojín de tela + estructura de varillas del color de la silla
+  banquetCushion: chiavariGeometry().cushion,
+  banquetFrame: chiavariGeometry().frame,
   // Silla de conferencia: tapizado (asiento y respaldo) + patas oscuras
   confUpholstery: mergeGeometries([seat(), back()])!,
   confLegs: mergeGeometries(legs())!,
 };
 const MAT = {
-  banquetCushion: new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.8 }),
-  banquetFrame: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.5 }),
+  banquetCushion: new THREE.MeshStandardMaterial({ color: '#f1ece2', roughness: 0.95 }),
+  banquetFrame: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.32, metalness: 0.6 }),
   confUpholstery: new THREE.MeshStandardMaterial({ color: '#3d4b5f', roughness: 0.8 }),
   confLegs: new THREE.MeshStandardMaterial({ color: '#222222', roughness: 0.4, metalness: 0.6 }),
 };
@@ -162,6 +163,7 @@ export function ChairInstances({
   onDown?: (e: ThreeEvent<PointerEvent>, owner: string) => void;
 }) {
   const poses = useMemo(() => collectChairs(project, elevation), [project.items, project.customCatalog, elevation]);
+  useMemo(() => withFabric(MAT.banquetCushion), []);
   const banquet = useMemo(() => poses.filter((p) => !p.conference), [poses]);
   const conf = useMemo(() => poses.filter((p) => p.conference), [poses]);
   return (

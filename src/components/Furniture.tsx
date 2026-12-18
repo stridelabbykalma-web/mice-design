@@ -6,6 +6,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { chiavariGeometry, fabricMaterial, tableclothGeometry, withFabric } from './realism';
 import { sceneApi } from './sceneApi';
 import type { CatalogDef, Item } from '../types';
 import { findDef, isRoundTable, itemDims, rectChairLayout } from '../catalog';
@@ -162,7 +163,20 @@ function ScannedModel({ def, w, d, h }: { def: CatalogDef; w: number; d: number;
 
 // ---------- Piezas procedurales ----------
 
+const chairCushionMat = new THREE.MeshStandardMaterial({ color: '#f1ece2', roughness: 0.95 });
+
 function Chair({ color = '#c9a45c', conference = false }: { color?: string; conference?: boolean }) {
+  if (!conference) {
+    const g = chiavariGeometry();
+    return (
+      <group>
+        <mesh geometry={g.frame} castShadow>
+          <meshStandardMaterial color={color} roughness={0.32} metalness={0.6} />
+        </mesh>
+        <mesh geometry={g.cushion} material={withFabric(chairCushionMat)} castShadow receiveShadow />
+      </group>
+    );
+  }
   const seatH = 0.46;
   const legs: [number, number][] = [
     [-0.19, -0.19],
@@ -200,29 +214,46 @@ function ChairOf({ type, custom, color }: { type?: string; custom: CatalogDef[];
   return <Chair color={color ?? def?.color} conference={type === 'silla-conferencia'} />;
 }
 
+const FLOWERS: [number, number, number, string][] = [
+  [0, 0.34, 0, '#f4e9ea'],
+  [0.08, 0.31, 0.03, '#e8b9c3'],
+  [-0.07, 0.31, 0.05, '#f7f3ee'],
+  [0.03, 0.3, -0.08, '#d98fa2'],
+  [-0.05, 0.29, -0.06, '#efd6dc'],
+  [0.09, 0.27, -0.04, '#f7f3ee'],
+  [-0.1, 0.27, -0.01, '#e8b9c3'],
+  [0.0, 0.28, 0.09, '#d98fa2'],
+];
+
+/** Centro de mesa: jarrón de cristal bajo con un ramo de flores y algo de verde. */
 function Centerpiece() {
   return (
     <group position={[0, 0.77, 0]}>
-      <mesh position={[0, 0.12, 0]}>
-        <cylinderGeometry args={[0.06, 0.08, 0.24, 12]} />
-        <meshStandardMaterial color="#d8e3e8" transparent opacity={0.6} roughness={0.1} />
+      <mesh position={[0, 0.09, 0]}>
+        <cylinderGeometry args={[0.07, 0.06, 0.18, 20]} />
+        <meshStandardMaterial color="#dfeef2" transparent opacity={0.35} roughness={0.05} metalness={0.1} />
       </mesh>
-      <mesh position={[0, 0.3, 0]}>
-        <sphereGeometry args={[0.16, 12, 10]} />
-        <meshStandardMaterial color="#e6b8c2" roughness={0.9} />
+      <mesh position={[0, 0.22, 0]}>
+        <sphereGeometry args={[0.075, 10, 8]} />
+        <meshStandardMaterial color="#5d7d4f" roughness={0.9} />
       </mesh>
+      {FLOWERS.map(([x, y, z, c], i) => (
+        <mesh key={i} position={[x, y, z]}>
+          <sphereGeometry args={[0.062, 12, 10]} />
+          <meshStandardMaterial color={c} roughness={0.85} />
+        </mesh>
+      ))}
     </group>
   );
 }
 
 function RoundTable({ r, h, color, chairs, chairType, custom, centerpiece }: { r: number; h: number; color: string; chairs: number; chairType?: string; custom: CatalogDef[]; centerpiece?: boolean }) {
   const chairR = r + 0.32;
+  const cloth = useMemo(() => tableclothGeometry({ round: true, r }, h), [r, h]);
+  const mat = useMemo(() => fabricMaterial(color), [color]);
   return (
     <group>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[r + 0.02, r + 0.12, h, 40]} />
-        <meshStandardMaterial color={color} roughness={0.9} />
-      </mesh>
+      <mesh geometry={cloth} material={mat} castShadow receiveShadow />
       {centerpiece && <Centerpiece />}
       {Array.from({ length: chairs }, (_, i) => {
         const a = (i / chairs) * Math.PI * 2;
@@ -245,17 +276,18 @@ function RectTable({ type, w, d, h, color, chairs, chairType, custom, centerpiec
       </group>
     ));
   const longCloth = type !== 'mesa-escuela';
+  const cloth = useMemo(() => (longCloth ? tableclothGeometry({ round: false, w, d }, h) : null), [longCloth, w, d, h]);
+  const mat = useMemo(() => fabricMaterial(color), [color]);
   return (
     <group>
-      <mesh position={[0, h - 0.02, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, 0.04, d]} />
-        <meshStandardMaterial color={color} roughness={0.9} />
-      </mesh>
-      {longCloth ? (
-        <mesh position={[0, (h - 0.04) / 2, 0]} castShadow>
-          <boxGeometry args={[w + 0.02, h - 0.04, d + 0.02]} />
-          <meshStandardMaterial color={color} roughness={0.95} />
+      {!longCloth && (
+        <mesh position={[0, h - 0.02, 0]} castShadow receiveShadow>
+          <boxGeometry args={[w, 0.04, d]} />
+          <meshStandardMaterial color={color} roughness={0.9} />
         </mesh>
+      )}
+      {cloth ? (
+        <mesh geometry={cloth} material={mat} castShadow receiveShadow />
       ) : (
         // Faldón frontal de la mesa de escuela
         <mesh position={[0, h * 0.6, -d / 2]} castShadow>
